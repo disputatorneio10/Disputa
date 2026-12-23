@@ -34,9 +34,19 @@ export default async function Imprimir({ params }: { params: Promise<{ slug: str
               {jogos.filter((j) => j.rodada === r && j.b).map((j) => (
                 <div key={j.id} className="quebra rounded-lg border-2 border-nv p-3">
                   <p className="text-sm text-mut">Jogo {j.n} · {[j.data && new Date(j.data + "T12:00:00").toLocaleDateString("pt-BR"), j.hora, j.local, j.quadra].filter(Boolean).join(" · ") || "Data e local a definir"}</p>
+                  {(j.partidas?.length || c.partidas?.length) ? (
+                    <table className="mt-2 w-full text-sm">
+                      <thead><tr className="text-mut"><th className="text-left">Partida</th><th className="w-16">{nomeEquipe(equipes, j.a)}</th><th className="w-16">{nomeEquipe(equipes, j.b)}</th></tr></thead>
+                      <tbody>
+                        {(j.partidas?.length ? j.partidas : (c.partidas ?? []).map((n) => ({ n, a: null, b: null }))).map((p, i) => (
+                          <tr key={i} className="border-t border-lin"><td className="py-1.5 font-semibold">{p.n}</td><td className="text-center"><span className="inline-block h-7 w-12 rounded border-2 border-nv align-middle leading-6">{p.a ?? ""}</span></td><td className="text-center"><span className="inline-block h-7 w-12 rounded border-2 border-nv align-middle leading-6">{p.b ?? ""}</span></td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ) : null}
                   {(["a", "b"] as const).map((l) => (
                     <div key={l} className="mt-2 flex items-center justify-between gap-3 border-b border-lin pb-1.5">
-                      <span className="font-semibold">{nomeEquipe(equipes, j[l])}</span>
+                      <span className="font-semibold">{(j.partidas?.length || c.partidas?.length) ? "Total: " : ""}{nomeEquipe(equipes, j[l])}</span>
                       <span className="inline-block h-9 w-16 rounded border-2 border-nv text-center text-xl">{(l === "a" ? j.sa : j.sb) ?? ""}</span>
                     </div>
                   ))}

@@ -5,6 +5,7 @@ import { supabaseNavegador } from "@/lib/supabase/client";
 import { ESPORTES, FORMATOS, gerarSlug } from "@/lib/util";
 import { erroTexto } from "@/lib/acoes";
 import type { Formato } from "@/lib/motor";
+import { ModeloConfronto } from "@/components/torneio/ModeloConfronto";
 
 const linhas = (s: string) => [...new Map(s.split("\n").map((x) => x.trim().replace(/^\d+\s*[.)-]\s+/, "").slice(0, 60)).filter(Boolean).map((x) => [x.toLowerCase(), x])).values()];
 
@@ -18,6 +19,8 @@ export default function FormNovo() {
   const [local, setLocal] = useState("");
   const [eq, setEq] = useState("");
   const [qtd, setQtd] = useState(0);
+  const [partidas, setPartidas] = useState<string[]>([]);
+  const [regra, setRegra] = useState<"pontos" | "partidas">("pontos");
   const [vidasN, setVidasN] = useState(2);
   const [reinsc, setReinsc] = useState(false);
   const [reinscAte, setReinscAte] = useState(2);
@@ -42,7 +45,7 @@ export default function FormNovo() {
     setOcupado(true);
     const sb = supabaseNavegador();
     const slug = gerarSlug(nome);
-    const { data: t, error } = await sb.from("torneios").insert({ slug, nome: nome.trim(), esporte, formato, modo_sorteio: modo, ini: ini || null, local: local.trim() || null, pontos: ESPORTES[esporte].pontos, ...(formato === "sorteio" ? { vidas: vidasN } : {}), ...(reinsc && ["sorteio", "suico", "gp"].includes(formato) ? { reinscricao: true, reinscricao_ate: reinscAte } : {}) }).select("id").single();
+    const { data: t, error } = await sb.from("torneios").insert({ slug, nome: nome.trim(), esporte, formato, modo_sorteio: modo, ini: ini || null, local: local.trim() || null, pontos: ESPORTES[esporte].pontos, ...(formato === "sorteio" ? { vidas: vidasN } : {}), ...(partidas.length ? { partidas, regra_confronto: regra } : {}), ...(reinsc && ["sorteio", "suico", "gp"].includes(formato) ? { reinscricao: true, reinscricao_ate: reinscAte } : {}) }).select("id").single();
     if (error || !t) { setOcupado(false); return setErro(erroTexto(error) ?? "Não foi possível criar."); }
     if (lista.length) {
       const r = await sb.from("equipes").insert(lista.map((n, i) => ({ torneio_id: t.id, nome: n, ordem: i })));
@@ -86,6 +89,7 @@ export default function FormNovo() {
           )}
         </div>
       )}
+      <ModeloConfronto partidas={partidas} regra={regra} onChange={(p, r) => { setPartidas(p); setRegra(r); }} />
       <label className="rotulo">Forma de sorteio
         <select className="campo" value={modo} onChange={(e) => setModo(e.target.value)}>
           <option value="aleatorio">Aleatório (instantâneo)</option>

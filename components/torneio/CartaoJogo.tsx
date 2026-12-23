@@ -51,6 +51,11 @@ export default function CartaoJogo({
       </div>
       {linha("a")}
       {linha("b")}
+      {j.partidas?.some((p) => p.a != null || p.b != null) && (
+        <ul className="mt-1 grid gap-0.5 border-t border-lin pt-1 text-sm text-mut">
+          {j.partidas.map((p, i) => <li key={i} className="flex justify-between gap-2"><span>{p.n}</span><b className="tabular-nums text-nv">{p.a ?? "-"} x {p.b ?? "-"}</b></li>)}
+        </ul>
+      )}
       {!mini && <div className="mt-1.5 text-sm text-mut">{ondeJogo(j)}</div>}
       {!mini && j.obs && <div className="text-sm text-mut">{j.obs}</div>}
     </Raiz>

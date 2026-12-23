@@ -16,6 +16,9 @@ export interface TorneioDB {
   terceiro: boolean;
   reinscricao: boolean;
   reinscricao_ate: number;
+  partidas: string[] | null;
+  regra_confronto: "pontos" | "partidas";
+  criterios: string[] | null;
   modo_sorteio: "aleatorio" | "roleta";
   pontos: number[];
   ini: string | null;
@@ -62,6 +65,9 @@ export const configDe = (t: TorneioDB): Config => ({
   terceiro: t.terceiro,
   reinscricao: !!t.reinscricao,
   reinscricaoAte: t.reinscricao_ate || 2,
+  partidas: t.partidas ?? [],
+  regraConfronto: t.regra_confronto ?? "pontos",
+  criterios: (t.criterios?.length ? t.criterios : undefined) as Config["criterios"],
   pontos: [t.pontos[0] ?? 3, t.pontos[1] ?? 1, t.pontos[2] ?? 0],
 });
 

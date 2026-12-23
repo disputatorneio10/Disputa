@@ -17,6 +17,21 @@ export interface Config {
   reinscricao?: boolean;
   /** última rodada em que a equipe eliminada ainda pode voltar (padrão 2) */
   reinscricaoAte?: number;
+  /** modelo do confronto entre clubes: nomes das partidas internas (ex.: Individual, Dupla 1, Trio) */
+  partidas?: string[];
+  /** quem vence o confronto: soma dos pontos ou mais partidas vencidas */
+  regraConfronto?: "pontos" | "partidas";
+  /** ordem dos critérios de desempate */
+  criterios?: Criterio[];
+}
+
+export type Criterio = "pts" | "v" | "pv" | "saldo" | "gp" | "direto";
+export const CRITERIOS_PADRAO: Criterio[] = ["pts", "v", "saldo", "gp"];
+
+export interface Partida {
+  n: string;
+  a: number | null;
+  b: number | null;
 }
 
 export interface Equipe {
@@ -48,6 +63,8 @@ export interface Jogo {
   local: string | null;
   quadra: string | null;
   obs: string | null;
+  /** súmula do confronto: resultado de cada partida interna */
+  partidas?: Partida[] | null;
 }
 
 export type JogoNovo = Omit<Jogo, "id"> & { id: string };
@@ -72,4 +89,7 @@ export interface Linha {
   folga: number;
   caiu: number;
   t3: number;
+  /** partidas internas vencidas e perdidas */
+  pv: number;
+  pc: number;
 }

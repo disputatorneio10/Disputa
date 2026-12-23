@@ -66,6 +66,9 @@ create table if not exists public.torneios (
   terceiro boolean not null default false,
   reinscricao boolean not null default false,
   reinscricao_ate int not null default 2 check (reinscricao_ate between 1 and 20),
+  partidas jsonb not null default '[]',
+  regra_confronto text not null default 'pontos' check (regra_confronto in ('pontos','partidas')),
+  criterios text[] not null default '{pts,v,saldo,gp}',
   modo_sorteio text not null default 'aleatorio' check (modo_sorteio in ('aleatorio','roleta')),
   pontos int[] not null default '{3,1,0}',
   ini date, fim date,
@@ -163,6 +166,7 @@ create table if not exists public.jogos (
   wo boolean not null default false,
   vivo boolean not null default false,
   data date, hora text, local text, quadra text, obs text,
+  partidas jsonb,
   unique (torneio_id, n)
 );
 create index if not exists jogos_t on public.jogos(torneio_id);
@@ -225,14 +229,15 @@ drop trigger if exists audita_jogo on public.jogos;
 create trigger audita_jogo after update on public.jogos for each row execute function public.audita_jogo();
 
 -- ============ LANÇAR RESULTADO (mesário só mexe nisto) ============
-create or replace function public.lancar_resultado(p_jogo uuid, p_sa int, p_sb int, p_venc text, p_wo boolean, p_vivo boolean)
+drop function if exists public.lancar_resultado(uuid, int, int, text, boolean, boolean);
+create or replace function public.lancar_resultado(p_jogo uuid, p_sa int, p_sb int, p_venc text, p_wo boolean, p_vivo boolean, p_partidas jsonb default null)
 returns void language plpgsql security definer set search_path = public as $$
 declare t uuid;
 begin
   select torneio_id into t from public.jogos where id = p_jogo;
   if t is null or not public.pode_lancar(t) then raise exception 'sem permissão' using errcode = '42501'; end if;
   if p_venc is not null and p_venc not in ('a','b','e') then raise exception 'vencedor inválido'; end if;
-  update public.jogos set sa = p_sa, sb = p_sb, venc = p_venc, wo = coalesce(p_wo,false), vivo = coalesce(p_vivo,false) where id = p_jogo;
+  update public.jogos set sa = p_sa, sb = p_sb, venc = p_venc, wo = coalesce(p_wo,false), vivo = coalesce(p_vivo,false), partidas = p_partidas where id = p_jogo;
 end $$;
 
 -- ============ CONVITES (organizador / mesário) ============

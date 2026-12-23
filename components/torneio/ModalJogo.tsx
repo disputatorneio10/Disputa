@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import type { Jogo } from "@/lib/motor";
+import { confronto, type Jogo, type Partida } from "@/lib/motor";
 import { ESPORTES } from "@/lib/util";
 import { nomeEquipe } from "@/lib/dados";
 import type { Equipe } from "@/lib/motor";
@@ -16,11 +16,12 @@ export interface Edicao {
   local: string | null;
   quadra: string | null;
   obs: string | null;
+  partidas: Partida[] | null;
 }
 
 export default function ModalJogo({
-  jogo: j, equipes, esporte, podeEditar, onSalvar, onLimpar, onCancelar,
-}: { jogo: Jogo; equipes: Equipe[]; esporte: string; podeEditar: boolean; onSalvar: (e: Edicao) => string | void | Promise<string | void>; onLimpar: () => void; onCancelar: () => void }) {
+  jogo: j, equipes, esporte, podeEditar, modelo, regra, onSalvar, onLimpar, onCancelar,
+}: { jogo: Jogo; equipes: Equipe[]; esporte: string; podeEditar: boolean; modelo?: string[]; regra?: "pontos" | "partidas"; onSalvar: (e: Edicao) => string | void | Promise<string | void>; onLimpar: () => void; onCancelar: () => void }) {
   const esp = ESPORTES[esporte] ?? ESPORTES.outro;
   const [sa, setSa] = useState(j.sa?.toString() ?? "");
   const [sb, setSb] = useState(j.sb?.toString() ?? "");
@@ -34,6 +35,19 @@ export default function ModalJogo({
   const [obs, setObs] = useState(j.obs ?? "");
   const [erro, setErro] = useState("");
   const emp = j.fase === "g" && esp.empate;
+  // confronto entre clubes: várias partidas internas somam o resultado geral
+  const nomes = j.partidas?.length ? j.partidas.map((p) => p.n) : modelo ?? [];
+  const porPartidas = nomes.length > 0;
+  const [ps, setPs] = useState(() => nomes.map((n, i) => ({ a: j.partidas?.[i]?.a?.toString() ?? "", b: j.partidas?.[i]?.b?.toString() ?? "" })));
+  const lerPartidas = (l: { a: string; b: string }[]): Partida[] => nomes.map((n, i) => ({ n, a: num(l[i].a), b: num(l[i].b) }));
+  function mudaPartida(i: number, k: "a" | "b", v: string) {
+    const l = ps.map((x, m) => (m === i ? { ...x, [k]: v } : x));
+    setPs(l);
+    const r = confronto(lerPartidas(l).map((p) => ({ ...p, a: Number.isNaN(p.a) ? null : p.a, b: Number.isNaN(p.b) ? null : p.b })), regra);
+    setSa(r.lancadas ? String(r.sa) : "");
+    setSb(r.lancadas ? String(r.sb) : "");
+    if (sit === "m") setSit("f");
+  }
 
   const num = (s: string) => (s.trim() === "" ? null : /^\d+$/.test(s.trim()) ? Number(s) : NaN);
   const muda = (set: (v: string) => void, v: string) => {
@@ -44,31 +58,44 @@ export default function ModalJogo({
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
-    const a = num(sa);
-    const b = num(sb);
+    let a = num(sa);
+    let b = num(sb);
     if (Number.isNaN(a) || Number.isNaN(b)) return setErro("O placar aceita só números.");
+    let partidas: Partida[] | null = null;
+    let porSumula: Jogo["venc"] = null;
+    if (porPartidas) {
+      partidas = lerPartidas(ps);
+      if (partidas.some((p) => Number.isNaN(p.a) || Number.isNaN(p.b))) return setErro("Os pontos das partidas aceitam só números.");
+      const r = confronto(partidas, regra);
+      if (!r.lancadas) partidas = null;
+      else { a = r.sa; b = r.sb; porSumula = r.venc; }
+    }
     let venc: Jogo["venc"] = null;
     if (sit === "f") {
       venc = ve || null;
       if (!venc) {
         if (wo) return setErro("Escolha quem venceu por W.O.");
         if (a == null || b == null) return setErro("Informe o placar ou escolha o vencedor.");
-        venc = a > b ? "a" : b > a ? "b" : "e";
+        venc = porSumula ?? (a > b ? "a" : b > a ? "b" : "e");
         if (venc === "e" && !emp) return setErro("Empate: escolha em Vencedor quem ganhou no desempate.");
       }
     }
-    const r = await onSalvar({ sa: a, sb: b, venc, wo: wo && !!venc, vivo: sit === "v", data: data || null, hora: hora || null, local: local.trim() || null, quadra: quadra.trim() || null, obs: obs.trim() || null });
+    const r = await onSalvar({ sa: a, sb: b, venc, wo: wo && !!venc, vivo: sit === "v", data: data || null, hora: hora || null, local: local.trim() || null, quadra: quadra.trim() || null, obs: obs.trim() || null, partidas });
     if (r) setErro(r);
   }
 
   const lado = (k: "a" | "b", v: string, set: (v: string) => void) => (
     <div className="grid justify-items-center gap-2 text-center">
       <b className="text-lg leading-tight [overflow-wrap:anywhere]">{nomeEquipe(equipes, j[k])}</b>
+      {porPartidas ? (
+        <div className="titulo flex h-14 min-w-16 items-center justify-center rounded-lg bg-white px-3 text-4xl text-nv" aria-label={`Total de ${nomeEquipe(equipes, j[k])}`}>{v || "0"}</div>
+      ) : (
       <div className="flex items-center gap-1.5">
         <button type="button" className="h-11 w-11 rounded-full bg-white/15 text-2xl" aria-label="Menos" onClick={() => passo(set, v, -1)}>−</button>
         <input value={v} onChange={(e) => muda(set, e.target.value)} inputMode="numeric" maxLength={3} aria-label={`${esp.unidade} de ${nomeEquipe(equipes, j[k])}`} className="titulo h-14 w-16 rounded-lg border-0 bg-white text-center text-4xl text-nv" />
         <button type="button" className="h-11 w-11 rounded-full bg-white/15 text-2xl" aria-label="Mais" onClick={() => passo(set, v, 1)}>+</button>
       </div>
+      )}
     </div>
   );
 
@@ -76,6 +103,22 @@ export default function ModalJogo({
     <form onSubmit={salvar} className="grid gap-4">
       <h2 className="text-3xl">Jogo {j.n}</h2>
       <div className="grid grid-cols-2 gap-3 rounded-xl bg-nv p-4 text-white">{lado("a", sa, setSa)}{lado("b", sb, setSb)}</div>
+      {porPartidas && (
+        <fieldset className="grid gap-2 rounded-xl border-[1.5px] border-lin p-3">
+          <legend className="px-1 font-semibold">Súmula: partidas do confronto</legend>
+          <div className="grid grid-cols-[1fr_72px_72px] items-center gap-2 text-sm font-semibold text-mut">
+            <span /><span className="text-center [overflow-wrap:anywhere]">{nomeEquipe(equipes, j.a)}</span><span className="text-center [overflow-wrap:anywhere]">{nomeEquipe(equipes, j.b)}</span>
+          </div>
+          {nomes.map((n, i) => (
+            <div key={i} className="grid grid-cols-[1fr_72px_72px] items-center gap-2">
+              <span className="font-semibold">{n}</span>
+              <input value={ps[i].a} onChange={(e) => mudaPartida(i, "a", e.target.value)} inputMode="numeric" maxLength={3} aria-label={`${n}: pontos de ${nomeEquipe(equipes, j.a)}`} className="campo !px-1 text-center text-lg font-bold" />
+              <input value={ps[i].b} onChange={(e) => mudaPartida(i, "b", e.target.value)} inputMode="numeric" maxLength={3} aria-label={`${n}: pontos de ${nomeEquipe(equipes, j.b)}`} className="campo !px-1 text-center text-lg font-bold" />
+            </div>
+          ))}
+          <small className="text-mut">{regra === "partidas" ? "Vence o confronto quem ganhar mais partidas (empate: soma dos pontos)." : "Vence o confronto quem somar mais pontos."}</small>
+        </fieldset>
+      )}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3">
         <label className="rotulo">Situação
           <select className="campo" value={sit} onChange={(e) => setSit(e.target.value as "m" | "v" | "f")}>

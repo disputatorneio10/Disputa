@@ -23,9 +23,9 @@ export async function salvarSorteio(sb: SupabaseClient, torneioId: string, nova:
 export async function lancarResultado(
   sb: SupabaseClient,
   id: string,
-  r: { sa: number | null; sb: number | null; venc: Jogo["venc"]; wo: boolean; vivo: boolean },
+  r: { sa: number | null; sb: number | null; venc: Jogo["venc"]; wo: boolean; vivo: boolean; partidas?: Jogo["partidas"] },
 ) {
-  const { error } = await sb.rpc("lancar_resultado", { p_jogo: id, p_sa: r.sa, p_sb: r.sb, p_venc: r.venc, p_wo: r.wo, p_vivo: r.vivo });
+  const { error } = await sb.rpc("lancar_resultado", { p_jogo: id, p_sa: r.sa, p_sb: r.sb, p_venc: r.venc, p_wo: r.wo, p_vivo: r.vivo, p_partidas: r.partidas ?? null });
   return erro(error);
 }
 

@@ -1,4 +1,5 @@
-import type { Chave, Config, Equipe, Jogo, JogoNovo, Linha, Proxima } from "./tipos";
+import { CRITERIOS_PADRAO } from "./tipos";
+import type { Chave, Config, Criterio, Equipe, Jogo, JogoNovo, Linha, Partida, Proxima } from "./tipos";
 export * from "./tipos";
 
 /* Regras dos torneios: funções puras, sem tela e sem banco. */
@@ -52,7 +53,7 @@ export function stats(c: Config, equipes: Equipe[], jogos: Jogo[], fase?: "g" | 
   const o: Record<string, Linha> = {};
   equipes.forEach(
     (e) =>
-      (o[e.id] = { id: e.id, grupo: e.grupo, fora: e.fora, j: 0, v: 0, e: 0, d: 0, gp: 0, gc: 0, pts: 0, folga: 0, caiu: 0, t3: 0 }),
+      (o[e.id] = { id: e.id, grupo: e.grupo, fora: e.fora, j: 0, v: 0, e: 0, d: 0, gp: 0, gc: 0, pts: 0, folga: 0, caiu: 0, t3: 0, pv: 0, pc: 0 }),
   );
   for (const j of jogos) {
     if (fase && j.fase !== fase) continue;
@@ -70,6 +71,11 @@ export function stats(c: Config, equipes: Equipe[], jogos: Jogo[], fase?: "g" | 
     a.gc += j.sb ?? 0;
     b.gp += j.sb ?? 0;
     b.gc += j.sa ?? 0;
+    for (const x of j.partidas ?? []) {
+      if (x.a == null || x.b == null || x.a === x.b) continue;
+      (x.a > x.b ? a : b).pv++;
+      (x.a > x.b ? b : a).pc++;
+    }
     if (j.venc === "e") {
       a.e++;
       b.e++;
@@ -89,10 +95,63 @@ export function stats(c: Config, equipes: Equipe[], jogos: Jogo[], fase?: "g" | 
   return o;
 }
 
-const ord = (x: Linha, y: Linha) =>
-  y.pts - x.pts || y.v - x.v || y.gp - y.gc - (x.gp - x.gc) || y.gp - x.gp;
+/** resultado de um confronto a partir das partidas internas (súmula) */
+export function confronto(partidas: Partida[], regra: "pontos" | "partidas" = "pontos") {
+  let sa = 0, sb = 0, pa = 0, pb = 0, lancadas = 0;
+  for (const p of partidas) {
+    if (p.a == null && p.b == null) continue;
+    lancadas++;
+    sa += p.a ?? 0;
+    sb += p.b ?? 0;
+    if ((p.a ?? 0) > (p.b ?? 0)) pa++;
+    else if ((p.b ?? 0) > (p.a ?? 0)) pb++;
+  }
+  const porPontos = sa > sb ? "a" : sb > sa ? "b" : "e";
+  const venc: "a" | "b" | "e" = regra === "partidas" && pa !== pb ? (pa > pb ? "a" : "b") : porPontos;
+  return { sa, sb, pa, pb, lancadas, venc };
+}
+
+/** vitórias diretas de x sobre y nos jogos de pontos corridos / grupos */
+function direto(jogos: Jogo[], x: string, y: string) {
+  let r = 0;
+  for (const j of jogos) {
+    if (j.fase !== "g" || !j.venc || j.venc === "e" || !j.b) continue;
+    if ((j.a === x && j.b === y) || (j.a === y && j.b === x)) r += vencedor(j) === x ? 1 : -1;
+  }
+  return r;
+}
+
+export const ROTULO_CRITERIO: Record<Criterio, string> = {
+  pts: "Pontos",
+  v: "Vitórias",
+  pv: "Partidas vencidas",
+  saldo: "Saldo",
+  gp: "Total marcado",
+  direto: "Confronto direto",
+};
+
+/** comparador da classificação, na ordem de critérios escolhida */
+export function ordenador(c: Config, jogos: Jogo[] = []) {
+  const ordem = c.criterios?.length ? c.criterios : CRITERIOS_PADRAO;
+  const f: Record<Criterio, (x: Linha, y: Linha) => number> = {
+    pts: (x, y) => y.pts - x.pts,
+    v: (x, y) => y.v - x.v,
+    pv: (x, y) => y.pv - x.pv,
+    saldo: (x, y) => y.gp - y.gc - (x.gp - x.gc),
+    gp: (x, y) => y.gp - x.gp,
+    direto: (x, y) => -direto(jogos, x.id, y.id),
+  };
+  return (x: Linha, y: Linha) => {
+    for (const k of ordem) {
+      const d = f[k](x, y);
+      if (d) return d;
+    }
+    return 0;
+  };
+}
 
 export function tabela(c: Config, equipes: Equipe[], jogos: Jogo[], grupo?: number) {
+  const ord = ordenador(c, jogos);
   return Object.values(stats(c, equipes, jogos, "g"))
     .filter((s) => grupo == null || s.grupo === grupo)
     .sort((x, y) => Number(x.fora) - Number(y.fora) || ord(x, y));
@@ -287,6 +346,7 @@ export function proxima(
   if (c.formato === "grupos" && !js.some((j) => j.fase === "e")) {
     const Q = c.classif || 2;
     const G = c.grupos || 2;
+    const ordC = ordenador(c, js);
     const tb = Array.from({ length: G }, (_, g) => tabela(c, equipes, js, g).filter((s) => !s.fora));
     const ids: string[] = [];
     for (let p = 0; p < Q; p++)
@@ -294,7 +354,7 @@ export function proxima(
         ...tb
           .map((x) => x[p])
           .filter(Boolean)
-          .sort((x, y) => y.pts / (y.j || 1) - x.pts / (x.j || 1) || ord(x, y))
+          .sort((x, y) => y.pts / (y.j || 1) - x.pts / (x.j || 1) || ordC(x, y))
           .map((s) => s.id),
       );
     const g = Object.fromEntries(equipes.map((e) => [e.id, e.grupo]));
