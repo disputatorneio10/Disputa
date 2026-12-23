@@ -106,7 +106,7 @@ const Motor=(()=>{
 const J=t=>Object.values(t.jogos||{}).filter(Boolean).sort((x,y)=>x.n-y.n);
 const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const k=Math.floor(Math.random()*(i+1));[a[i],a[k]]=[a[k],a[i]]}return a};
 const elim=t=>t.formato!='liga'&&t.formato!='grupos';
-const vidasMax=t=>t.formato=='sorteio'?(+t.vidas||2):t.formato=='gp'?2:1;
+const vidasMax=t=>t.formato=='sorteio'?(+t.vidas||2):(t.formato=='gp'||t.formato=='suico')?2:1;
 const perd=j=>j.v=='a'?j.b:j.v=='b'?j.a:null, venc=j=>!j.b?j.a:j.v=='a'?j.a:j.v=='b'?j.b:null;
 const feito=j=>!j.b||!!j.v;
 const ultima=t=>J(t).reduce((m,j)=>Math.max(m,j.r),0);
@@ -125,6 +125,20 @@ function parear(ids,t,folgas){let bye=null;ids=mix(ids);if(ids.length%2){const m
  const c={};for(const j of J(t))if(j.b){const k=[j.a,j.b].sort().join('|');c[k]=(c[k]||0)+1}
  let best=ids,bs=1e9;for(let n=0;n<400&&bs>0;n++){const p=mix(ids);let s=0;for(let i=0;i<p.length;i+=2)s+=(c[[p[i],p[i+1]].sort().join('|')]||0)**2;if(s<bs){bs=s;best=p}}
  const r=[];for(let i=0;i<best.length;i+=2)r.push([best[i],best[i+1]]);if(bye)r.push([bye,null]);return r}
+/* Duas vidas, suíço: quem tem o mesmo número de vidas joga entre si. Sobra ímpar no grupo: desce para o próximo.
+   Número ímpar de equipes: uma fica com o chapéu (folga que vale como vitória), nunca a mesma duas vezes. */
+function suico(vivos,t,vd){
+ const ch={};for(const j of J(t))if(j.f=='e'&&!j.b)ch[j.a]=(ch[j.a]||0)+1;
+ let ids=[...vivos],bye=null;
+ if(ids.length%2){const m=Math.min(...ids.map(i=>ch[i]||0));bye=mix(ids.filter(i=>(ch[i]||0)==m))[0];ids=ids.filter(i=>i!=bye)}
+ const c={};for(const j of J(t))if(j.b){const k=[j.a,j.b].sort().join('|');c[k]=(c[k]||0)+1}
+ const niv=[...new Set(ids.map(i=>vd[i]))].sort((x,y)=>y-x);
+ let best=null,bs=1e9;
+ for(let n=0;n<300&&bs>0;n++){let carry=[],s=0;const out=[];
+  for(const v of niv){const pool=mix([...carry,...ids.filter(i=>vd[i]==v)]);carry=[];if(pool.length%2)carry=[pool.pop()];
+   for(let i=0;i<pool.length;i+=2){out.push([pool[i],pool[i+1]]);s+=(c[[pool[i],pool[i+1]].sort().join('|')]||0)**2*10+(vd[pool[i]]!=vd[pool[i+1]]?1:0)}}
+  if(s<bs){bs=s;best=out}}
+ if(bye)best.push([bye,null]);return best}
 function rodizio(ids,volta){let a=[...ids];if(a.length%2)a.push(null);const n=a.length,R=[];
  for(let r=0;r<n-1;r++){const p=[];for(let i=0;i<n/2;i++){const x=a[i],y=a[n-1-i];if(x&&y)p.push((r+i)%2?[y,x]:[x,y])}R.push(p);a=[a[0],a[n-1],...a.slice(1,n-1)]}
  return volta?[...R,...R.map(p=>p.map(([x,y])=>[y,x]))]:R}
@@ -158,6 +172,7 @@ function proxima(t){
  if(t.formato=='gp'){const G=vivos.filter(i=>vd[i]==2),P=vivos.filter(i=>vd[i]==1),o=[];
   if(G.length>1)o.push(...parear(G,t,st).map(([a,b])=>mk(a,b,{ch:'G'})));else if(G.length)o.push(mk(G[0],null,{ch:'G'}));
   if(P.length>1)o.push(...parear(P,t,st).map(([a,b])=>mk(a,b,{ch:'P'})));else if(P.length)o.push(mk(P[0],null,{ch:'P'}));return{nova:o}}
+ if(t.formato=='suico')return{nova:suico(vivos,t,vd).map(([a,b])=>mk(a,b,{}))};
  return{nova:parear(vivos,t,st).map(([a,b])=>mk(a,b,{}))}}
 /* campeão de fase eliminatória */
 function fim(t){if(t.formato=='liga')return null;const e=J(t).filter(j=>j.f=='e'&&j.ch!='3');if(!e.length||e.some(j=>!feito(j)))return null;
@@ -177,7 +192,7 @@ return{J,mix,elim,vidasMax,vidas,stats,tabela,ranking,proxima,nomeRodada,invalid
 {
 const M=Motor,$=i=>document.getElementById(i),E=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
 const ESP={bocha:['Bocha','pontos','Cancha',[3,1,0],0],futsal:['Futsal','gols','Quadra',[3,1,0],1],futebol:['Futebol','gols','Campo',[3,1,0],1],society:['Futebol society','gols','Campo',[3,1,0],1],volei:['Vôlei','sets','Quadra',[3,1,0],0],basquete:['Basquete','pontos','Quadra',[2,1,1],0],sinuca:['Sinuca','partidas','Mesa',[3,1,0],0],truco:['Truco','quedas','Mesa',[3,1,0],0],bolao:['Bolão','pontos','Pista',[3,1,0],0],outro:['Outro','pontos','Quadra',[3,1,0],1]};
-const FOR={sorteio:['Duas vidas por sorteio','A cada rodada todos os que ainda têm vida entram no mesmo sorteio. Perdeu duas, está fora.'],gp:['Duas vidas, ganhadores e perdedores','Quem não perdeu joga entre si; quem perdeu uma vai para a chave dos perdedores. Os dois lados se encontram na final.'],mata:['Mata-mata','Perdeu, está fora.'],liga:['Pontos corridos','Todos jogam contra todos.'],grupos:['Grupos e mata-mata','Fase de grupos e os melhores seguem para o mata-mata.']};
+const FOR={sorteio:['Duas vidas por sorteio','A cada rodada todos os que ainda têm vida entram no mesmo sorteio. Perdeu duas, está fora.'],gp:['Duas vidas, ganhadores e perdedores','Quem não perdeu joga entre si; quem perdeu uma vai para a chave dos perdedores. Os dois lados se encontram na final.'],suico:['Duas vidas, suíço','Sem chave fixa: a cada rodada jogam entre si as equipes com o mesmo número de vidas. Sobrou uma? Fica com o chapéu e conta como vitória.'],mata:['Mata-mata','Perdeu, está fora.'],liga:['Pontos corridos','Todos jogam contra todos.'],grupos:['Grupos e mata-mata','Fase de grupos e os melhores seguem para o mata-mata.']};
 const esp=t=>ESP[t.esporte]||ESP.outro,espN=t=>t.esporte=='outro'&&t.outro?t.outro:esp(t)[0];
 const forN=t=>t.formato=='sorteio'?({1:'Uma vida',2:'Duas vidas',3:'Três vidas'})[t.vidas||2]+' por sorteio':FOR[t.formato][0];
 const ic=k=>{const b=(c,x)=>`<svg viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="25" fill="${c}"/>${x}</svg>`,s='fill="none" stroke-width="2.5"';
@@ -233,7 +248,7 @@ function ir(id,a){location.hash=id?`t-${id}-${a||'jogos'}`:'inicio';if(!id||!a)s
 const HOME=$('hd').innerHTML;
 function cartao(t,j,o={}){const vd=o.vd,mx=M.vidasMax(t),l=k=>{const id=j[k],p=j.v&&j.v!='e'&&j.v!=k;return`<div class="ln ${p?'pd':''}"><span>${E(nm(t,id))}</span>${vd&&mx>1?bolas(vd[id]||0,mx):'<span></span>'}<span class="num">${j[k=='a'?'sa':'sb']??(j.v==k?'V':'')}</span></div>`};
  const tg=j.wo?'<span class="tg">W.O.</span>':j.vivo?'<span class="tg v">Ao vivo</span>':'';
- if(!j.b)return`<div class="jo"><div class="cb"><span>${j.ch=='G'||j.ch=='P'?'Aguarda a próxima rodada':'Passa direto'}</span></div><div class="ln"><span>${E(nm(t,j.a))}</span>${vd&&mx>1?bolas(vd[j.a]||0,mx):'<span></span>'}<span class="mut sm">Folga</span></div></div>`;
+ if(!j.b)return`<div class="jo"><div class="cb"><span>${j.ch=='G'||j.ch=='P'?'Aguarda a próxima rodada':t.formato=='suico'?'Chapéu: conta como vitória':'Passa direto'}</span></div><div class="ln"><span>${E(nm(t,j.a))}</span>${vd&&mx>1?bolas(vd[j.a]||0,mx):'<span></span>'}<span class="mut sm">${t.formato=='suico'?'Chapéu':'Folga'}</span></div></div>`;
  return`<${T[o.id||tid]?'button':'div'} class="jo" data-a="jogo" data-t="${o.id||tid}" data-i="${E(j.id)}"><div class="cb"><span>${o.tn?E(t.nome)+' · ':''}Jogo ${j.n}${j.ch=='3'?', 3º lugar':''}${j.gr!=null&&t.formato=='grupos'?', grupo '+'ABCDEFGHIJKLMNOP'[j.gr]:''}</span>${tg}</div>${l('a')}${l('b')}${o.mini?'':`<div class="cb" style="margin:6px 0 0"><span>${E(onde(j))}</span></div>${j.obs?`<div class="sm mut">${E(j.obs)}</div>`:''}`}</${T[o.id||tid]?'button':'div'}>`}
 function ver(){
  const foc=document.activeElement?.dataset?.a?[document.activeElement.dataset.a,document.activeElement.dataset.i,document.activeElement.dataset.r]:null;
@@ -313,12 +328,13 @@ const DLG={
  torneio({id}){const n=!id,t=n?{esporte:'bocha',formato:'sorteio',vidas:2,grupos:2,classif:2,pontos:[3,1,0],terceiro:false}:T[id],co=!n&&M.J(t).length;
   return{h:`<h2 id="dgt">${n?'Novo torneio':'Editar torneio'}</h2>${cp('nome','Nome do torneio',t.nome,'text','maxlength="80" required')}<div class="g2"><label>Esporte<select id="f-esporte" name="esporte">${op(Object.entries(ESP).map(([k,v])=>[k,v[0]]),t.esporte)}</select></label><div data-s="outro">${cp('outro','Qual esporte?',t.outro,'text','maxlength="40"')}</div></div><div class="g2">${cp('ini','Data de início',t.ini,'date')}${cp('fim','Data final',t.fim,'date')}</div>${cp('local','Local principal',t.local,'text','list="locais" maxlength="80"')}
   <fieldset ${co?'disabled':''}><legend>Formato${co?' (travado após o sorteio)':''}</legend>${Object.entries(FOR).map(([k,v])=>`<label class="fm"><input type="radio" id="f-fo-${k}" name="formato" value="${k}" ${k==t.formato?'checked':''}><span>${v[0]}<br><small>${v[1]}</small></span></label>`).join('')}
-  <div class="g2"><label data-s="sorteio">Vidas por equipe<select id="f-vidas" name="vidas">${op([[1,'1 vida'],[2,'2 vidas'],[3,'3 vidas']],t.vidas||2)}</select></label><label data-s="grupos">Quantidade de grupos<select id="f-grupos" name="grupos">${op([2,3,4,5,6,8].map(x=>[x,x]),t.grupos||2)}</select></label><label data-s="grupos">Classificados por grupo<select id="f-classif" name="classif">${op([1,2,3,4].map(x=>[x,x]),t.classif||2)}</select></label></div><label class="ck" data-s="liga grupos"><input type="checkbox" id="f-volta" name="volta" ${t.volta?'checked':''}>Jogos de ida e volta</label><label class="ck" data-s="mata grupos"><input type="checkbox" id="f-terceiro" name="terceiro" ${t.terceiro?'checked':''}>Disputa de 3º lugar</label></fieldset>
+  <div class="g2"><label data-s="sorteio">Vidas por equipe<select id="f-vidas" name="vidas">${op([[1,'1 vida'],[2,'2 vidas'],[3,'3 vidas']],t.vidas||2)}</select></label><label data-s="grupos">Quantidade de grupos<select id="f-grupos" name="grupos">${op([2,3,4,5,6,8].map(x=>[x,x]),t.grupos||2)}</select></label><label data-s="grupos">Classificados por grupo<select id="f-classif" name="classif">${op([1,2,3,4].map(x=>[x,x]),t.classif||2)}</select></label></div><p class="mut sm" data-s="suico">Funciona com qualquer número de equipes. Para chaves redondas, o ideal é 8, 16 ou 32. Com número ímpar, uma equipe por rodada fica com o chapéu, e nunca a mesma duas vezes.</p><label class="ck" data-s="liga grupos"><input type="checkbox" id="f-volta" name="volta" ${t.volta?'checked':''}>Jogos de ida e volta</label><label class="ck" data-s="mata grupos"><input type="checkbox" id="f-terceiro" name="terceiro" ${t.terceiro?'checked':''}>Disputa de 3º lugar</label></fieldset>
+  <label data-s="sorteio gp suico mata">Forma de sorteio<select id="f-modo" name="modo">${op([['aleatorio','Aleatório (instantâneo)'],['roleta','Roleta (animada, uma equipe por vez)']],t.modo||'aleatorio')}</select></label>
   <div class="g2" data-s="liga grupos">${['Pontos por vitória','Pontos por empate','Pontos por derrota'].map((l,i)=>cp('p'+i,l,t.pontos?.[i]??[3,1,0][i],'number','min="0" max="99" inputmode="numeric"')).join('')}</div>
   ${n?'<label>Equipes, uma por linha<small>Podem ser times, duplas, trios ou jogadores. Dá para colar uma lista pronta.</small><textarea id="f-eq" name="eq" rows="6"></textarea></label>':''}<label>Regulamento ou observações<textarea id="f-obs" name="obs" rows="2" maxlength="600">${E(t.obs)}</textarea></label>${rod_(n?'Criar torneio':'Salvar',n?'':'<button type="button" class="bt r" data-a="excluir">Excluir torneio</button>')}`,
   mu(f,e){const k=f.querySelector('[name=formato]:checked').value;f.querySelectorAll('[data-s]').forEach(x=>x.hidden=x.dataset.s=='outro'?f.esporte.value!='outro':!x.dataset.s.split(' ').includes(k));if(e?.target==f.esporte)ESP[f.esporte.value][3].forEach((v,i)=>f['p'+i].value=v)},
   ok(f){const nome=f.nome.value.trim();if(!nome)return'Dê um nome ao torneio.';if(f.ini.value&&f.fim.value&&f.fim.value<f.ini.value)return'A data final é antes do início.';
-   const d={nome,esporte:f.esporte.value,outro:f.outro.value.trim(),ini:f.ini.value,fim:f.fim.value,local:f.local.value.trim(),obs:f.obs.value.trim(),pontos:[0,1,2].map(i=>Math.max(0,+f['p'+i].value||0))};
+   const d={nome,modo:f.modo.value,esporte:f.esporte.value,outro:f.outro.value.trim(),ini:f.ini.value,fim:f.fim.value,local:f.local.value.trim(),obs:f.obs.value.trim(),pontos:[0,1,2].map(i=>Math.max(0,+f['p'+i].value||0))};
    if(!co)Object.assign(d,{formato:f.querySelector('[name=formato]:checked').value,vidas:+f.vidas.value,grupos:+f.grupos.value,classif:+f.classif.value,volta:f.volta.checked,terceiro:f.terceiro.checked});
    if(n){const e=linhas(f.eq.value);if(e.length>128)return'O limite é de 128 equipes por torneio.';if(e.length>30&&d.formato=='liga')return'Em pontos corridos o limite é de 30 equipes.';const i=lid();grava(i,{...d,publico:false,equipes:e.map((x,k)=>({id:'e'+k+nid(),nome:x})),jogos:{},criado:Date.now()},'cheio','');toast('Torneio criado.');setTimeout(()=>{fila.then(()=>T[i]&&ir(i))},60)}
    else{if(d.local!=t.local){d.jogos={};for(const j of M.J(T[id]))if(!j.v&&(j.l||'')==(t.local||''))d.jogos[j.id]={...j,l:d.local}}grava(id,d,'patch','Torneio atualizado.')}}}},
@@ -345,9 +361,34 @@ const DLG={
   ok(f){const n=f.nome.value.trim();if(!n)return'O nome não pode ficar vazio.';if(T[id].equipes.some(x=>x.id!=i&&x.nome.toLowerCase()==n.toLowerCase()))return'Já existe uma equipe com esse nome.';grava(id,{equipes:T[id].equipes.map(x=>x.id==i?{...x,nome:n,contato:f.contato.value.trim(),fora:!!f.fora?.checked}:x)},'patch','Equipe atualizada.')}}},
  compart({id}){const t=T[id],u=location.origin+location.pathname+'#t-'+id+'-jogos';return{h:`<h2 id="dgt">Compartilhar</h2><label class="ck"><input type="checkbox" id="f-pu" name="pu" ${t.publico?'checked':''}>Quem tiver o link pode acompanhar, sem conta</label><label class="ck"><input type="checkbox" id="f-dv" name="dv" ${t.publico&&t.divulgar?'checked':''}>Mostrar também na página inicial da Disputa</label><p class="mut sm">A pessoa vê jogos, placares, chave e nomes das equipes. Não vê os contatos e não muda nada.</p>${cp('u','Link',u,'text','readonly')}${rod_('Salvar','<button type="button" class="bt" data-a="link">Copiar link</button>')}`,mu(f,e){if(e?.target==f.dv&&f.dv.checked)f.pu.checked=true;if(e?.target==f.pu&&!f.pu.checked)f.dv.checked=false},ok(f){const p=f.pu.checked,d=f.dv.checked;if(!!t.publico!=p||!!t.divulgar!=d)grava(id,{publico:p,divulgar:d},'patch',d?'Torneio liberado e divulgado.':p?'Link liberado.':'Link desligado.')}}},
  senha(){return{h:`<h2 id="dgt">Criar nova senha</h2>${cp('ns','Nova senha','','password','autocomplete="new-password"')}${rod_('Salvar senha')}`,ok(f){const v=f.ns.value;if(v.length<8)return'A senha precisa de pelo menos 8 caracteres.';Nuvem.novaSenha(v).then(()=>{fecha();toast('Senha alterada.')},e=>{if($('fe'))$('fe').textContent=erro(e)});return' '}}},
+ roleta({id,p}){const t=T[id],nome=i=>nm(t,i),chap=p.nova.filter(j=>!j.b),jg=p.nova.filter(j=>j.b),steps=[],ids=[];
+  chap.forEach(j=>{steps.push({id:j.a,tipo:'chapeu',rot:t.formato=='suico'?'Sorteando o chapéu':'Sorteando quem folga'});ids.push(j.a)});
+  jg.forEach((j,k)=>{steps.push({id:j.a,tipo:'a',rot:`Jogo ${k+1}: primeira equipe`});steps.push({id:j.b,tipo:'b',rot:`Jogo ${k+1}: adversário`});ids.push(j.a,j.b)});
+  RL={id,p,steps,i:0,pool:ids,ang:0,out:[],cur:'',gira:false,nome};
+  return{h:`<h2 id="dgt">Roleta do sorteio</h2><div id="rl-c"></div>${rod_('Confirmar sorteio')}`,
+   ok(){if(RL.i<RL.steps.length)return'Gire a roleta até o fim ou toque em "Mostrar tudo de uma vez".';const{id,p}=RL;RL=null;aplica(id,p)}}},
  conf({ti,tx,ok:o,fn}){return{h:`<h2 id="dgt">${E(ti)}</h2><p>${E(tx)}</p>${rod_(E(o))}`,ok(){fn()}}}};
-function abre(k,a,vals){const d=DLG[k](a);dlg={k,a,...d};$('fo').innerHTML=d.h;d.mu?.($('fo'));if(vals)for(const[n,v]of vals){const e=$(n);if(e){if(e.type=='checkbox'||e.type=='radio')e.checked=v;else e.value=v}}if(vals)d.mu?.($('fo'));if(!$('dg').open)$('dg').showModal();$('dg').scrollTop=0}
-function fecha(){dlg=null;if($('dg').open)$('dg').close()}
+/* roleta: o resultado já está sorteado (justo); a animação só revela, uma equipe por vez */
+let RL=null;
+const CORES=['#1a3bd6','#ffd400','#e23b2e','#0e1430','#2aa876','#e8772e'];
+function rlRoda(){const R=RL,n=R.pool.length;if(!n)return'';const a=360/n,pt=(k,r)=>{const x=(k*a-90)*Math.PI/180;return[(100+r*Math.cos(x)).toFixed(1),(100+r*Math.sin(x)).toFixed(1)]};
+ if(n==1)return`<div style="position:relative;width:min(100%,300px);margin:auto"><div style="position:absolute;left:50%;top:-6px;transform:translateX(-50%);z-index:2;border:10px solid transparent;border-top:20px solid #e23b2e;border-bottom:0"></div><svg id="rl-w" viewBox="0 0 200 200" style="width:100%;display:block;border-radius:50%;box-shadow:0 4px 18px #0004;transform:rotate(${R.ang}deg)" aria-hidden="true"><circle cx="100" cy="100" r="95" fill="${CORES[0]}"/><text x="100" y="104" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">${E(R.nome(R.pool[0]).slice(0,18))}</text></svg></div>`;
+ const fat=R.pool.map((id,k)=>{const[x1,y1]=pt(k,95),[x2,y2]=pt(k+1,95),m=(k+.5)*a,tx=100+62*Math.sin(m*Math.PI/180),ty=100-62*Math.cos(m*Math.PI/180);
+  return`<path d="M100 100L${x1} ${y1}A95 95 0 ${a>180?1:0} 1 ${x2} ${y2}Z" fill="${CORES[k%CORES.length]}" stroke="#fff" stroke-width="1"/>`+(n<=16?`<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" transform="rotate(${m} ${tx.toFixed(1)} ${ty.toFixed(1)})" text-anchor="middle" dominant-baseline="middle" font-size="${n>10?7:9}" font-weight="700" fill="${k%CORES.length==1?'#0e1430':'#fff'}">${E(R.nome(id).slice(0,14))}</text>`:'')}).join('');
+ return`<div style="position:relative;width:min(100%,300px);margin:auto"><div style="position:absolute;left:50%;top:-6px;transform:translateX(-50%);z-index:2;border:10px solid transparent;border-top:20px solid #e23b2e;border-bottom:0"></div><svg id="rl-w" viewBox="0 0 200 200" style="width:100%;display:block;border-radius:50%;box-shadow:0 4px 18px #0004;transform:rotate(${R.ang}deg);transition:none" aria-hidden="true">${fat}</svg></div>`}
+function rlTela(){const R=RL,x=R.steps[R.i];
+ const lista=R.out.map(l=>`<li>${E(l)}</li>`).join('');
+ $('rl-c').innerHTML=(R.i<R.steps.length?`<p style="text-align:center;font-weight:600">${E(x.rot)}</p>${rlRoda()}<p id="rl-r" style="text-align:center;min-height:34px;font:700 26px 'Barlow Condensed',sans-serif;margin:10px 0" aria-live="polite">&nbsp;</p><div class="row" style="justify-content:center"><button type="button" class="bt y" data-a="girar" id="rl-g">Girar</button><button type="button" class="bt" data-a="pular">Mostrar tudo de uma vez</button></div>`:'<p style="text-align:center;font-weight:600">Sorteio completo. Confira e confirme.</p>')+(lista?`<ol style="margin:12px 0 0;padding-left:22px">${lista}</ol>`:'')}
+function rlPassa(idx){const R=RL,x=R.steps[R.i],nome=R.nome(x.id);
+ R.out=R.out.slice();if(x.tipo=='chapeu')R.out.push(`Chapéu: ${nome}`);else if(x.tipo=='a')R.cur=nome;else R.out.push(`${R.cur} x ${nome}`);
+ R.pool=R.pool.filter(i=>i!=x.id);R.i++}
+function girar(){const R=RL;if(!R||R.gira||R.i>=R.steps.length)return;R.gira=true;const x=R.steps[R.i],k=R.pool.indexOf(x.id),n=R.pool.length,c=(k+.5)*360/n;
+ R.ang=R.ang-(R.ang%360)+360*5+(360-c);const w=$('rl-w'),g=$('rl-g');if(g)g.disabled=true;
+ if(w){w.style.transition='transform 3.4s cubic-bezier(.12,.6,.1,1)';w.style.transform=`rotate(${R.ang}deg)`}
+ setTimeout(()=>{if(RL!==R)return;const r=$('rl-r');if(r)r.textContent=R.nome(x.id);setTimeout(()=>{if(RL!==R)return;rlPassa();R.gira=false;R.ang=0;rlTela()},1100)},w?3500:0)}
+function pular(){const R=RL;if(!R||R.gira)return;while(R.i<R.steps.length)rlPassa();rlTela()}
+function abre(k,a,vals){const d=DLG[k](a);dlg={k,a,...d};$('fo').innerHTML=d.h;if(k=='roleta')rlTela();d.mu?.($('fo'));if(vals)for(const[n,v]of vals){const e=$(n);if(e){if(e.type=='checkbox'||e.type=='radio')e.checked=v;else e.value=v}}if(vals)d.mu?.($('fo'));if(!$('dg').open)$('dg').showModal();$('dg').scrollTop=0}
+function fecha(){dlg=null;RL=null;if($('dg').open)$('dg').close()}
 $('dg').addEventListener('close',()=>{if(!$('dg').open){dlg=null;document.body.append($('to'))}});
 $('fo').addEventListener('input',e=>dlg?.mu?.($('fo'),e));
 $('fo').addEventListener('submit',e=>{e.preventDefault();const d=dlg,r=d?.ok($('fo'));if(r){$('fe').textContent=r;$('fe').scrollIntoView({block:'nearest'});return}if(dlg==d)fecha()});
@@ -356,7 +397,10 @@ function salvaJogo(id,i,c){const t=T[id],x=M.invalida(t,t.jogos[i],c);
  const fim=c.v?'Resultado salvo.':'Jogo atualizado.';
  if(x.length){setTimeout(()=>abre('conf',{ti:'Refazer as rodadas seguintes?',tx:`Essa mudança altera quem segue no torneio. ${x.length==1?'O jogo sorteado':`Os ${x.length} jogos sorteados`} depois dela serão apagados, com os resultados.`,ok:'Mudar e apagar',fn(){const n=semJogos(T[id],x.map(j=>j.id));n.jogos[i]=c;grava(id,n,'cheio',fim)}}),0)}
  else grava(id,{jogos:{[i]:c}},'patch',fim)}
-function sortear(id){const p=M.proxima(T[id]);if(p.erro){toast(p.erro);return}if(!p.nova)return;const d={jogos:Object.fromEntries(p.nova.map(j=>[j.id,j]))};if(p.equipes)d.equipes=p.equipes;delete rod[id];grava(id,d,'patch',T[id].formato=='liga'?'Tabela gerada.':'Sorteio feito.')}
+function sortear(id){const p=M.proxima(T[id]);if(p.erro){toast(p.erro);return}if(!p.nova)return;
+ if(T[id].modo=='roleta'&&M.J(T[id]).length>=0&&['sorteio','gp','suico','mata'].includes(T[id].formato)&&p.nova.length){abre('roleta',{id,p});return}
+ aplica(id,p)}
+function aplica(id,p){const d={jogos:Object.fromEntries(p.nova.map(j=>[j.id,j]))};if(p.equipes)d.equipes=p.equipes;delete rod[id];grava(id,d,'patch',T[id].formato=='liga'?'Tabela gerada.':'Sorteio feito.')}
 function resumo(t,r){const js=M.J(t).filter(j=>j.r==r);return`*${t.nome}*\n${M.nomeRodada(t,r)}\n\n`+js.map(j=>j.b?`${j.v?`${nm(t,j.a)} ${j.sa??(j.v=='a'?'V':'')} x ${j.sb??(j.v=='b'?'V':'')} ${nm(t,j.b)}${j.wo?' (W.O.)':''}`:`${nm(t,j.a)} x ${nm(t,j.b)}\n${onde(j)}`}`:`Folga: ${nm(t,j.a)}`).join('\n\n')}
 const AC={
  sair:()=>Nuvem.sair(),pg:b=>{location.hash=b.dataset.i;scrollTo(0,0)},admin:()=>{location.hash='admin';scrollTo(0,0)},
@@ -366,7 +410,7 @@ const AC={
  google:async()=>{try{await Nuvem.entrarGoogle()}catch(e){$('le').textContent=erro(e)}},compart:()=>abre('compart',{id:tid}),
  link:async()=>{const f=$('fo'),id=dlg.a.id,u=f.u.value;try{await navigator.clipboard.writeText(u);if(!T[id].publico){grava(id,{publico:true},'patch','Link liberado e copiado.')}else toast('Link copiado.');fecha()}catch{f.u.select()}},
  home:()=>ir(),novo:()=>abre('torneio',{}),editar:()=>abre('torneio',{id:tid}),abrir:b=>ir(b.dataset.i),aba:b=>ir(tid,b.dataset.i),
- rod:b=>{rod[tid]=+b.dataset.i;ver()},sortear:()=>sortear(tid),addeq:()=>abre('addeq',{id:tid}),edeq:b=>abre('edeq',{id:tid,i:b.dataset.i}),
+ girar,pular,rod:b=>{rod[tid]=+b.dataset.i;ver()},sortear:()=>sortear(tid),addeq:()=>abre('addeq',{id:tid}),edeq:b=>abre('edeq',{id:tid,i:b.dataset.i}),
  jogo:b=>T[b.dataset.t]?abre('jogo',{id:b.dataset.t,i:b.dataset.i}):0,agendar:b=>abre('agendar',{id:tid,r:+b.dataset.r}),trocar:b=>abre('trocar',{id:tid,r:+b.dataset.r}),
  fechar:fecha,undo:()=>{const u=desf;$('to').hidden=true;u?.()},
  st:b=>{const e=$('f-'+b.dataset.i);e.value=Math.max(0,(+e.value||0)+ +b.dataset.r);e.dispatchEvent(new Event('input',{bubbles:true}))},
