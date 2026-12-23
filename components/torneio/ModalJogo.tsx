@@ -1,0 +1,113 @@
+"use client";
+import { useState } from "react";
+import type { Jogo } from "@/lib/motor";
+import { ESPORTES } from "@/lib/util";
+import { nomeEquipe } from "@/lib/dados";
+import type { Equipe } from "@/lib/motor";
+
+export interface Edicao {
+  sa: number | null;
+  sb: number | null;
+  venc: Jogo["venc"];
+  wo: boolean;
+  vivo: boolean;
+  data: string | null;
+  hora: string | null;
+  local: string | null;
+  quadra: string | null;
+  obs: string | null;
+}
+
+export default function ModalJogo({
+  jogo: j, equipes, esporte, podeEditar, onSalvar, onLimpar, onCancelar,
+}: { jogo: Jogo; equipes: Equipe[]; esporte: string; podeEditar: boolean; onSalvar: (e: Edicao) => string | void | Promise<string | void>; onLimpar: () => void; onCancelar: () => void }) {
+  const esp = ESPORTES[esporte] ?? ESPORTES.outro;
+  const [sa, setSa] = useState(j.sa?.toString() ?? "");
+  const [sb, setSb] = useState(j.sb?.toString() ?? "");
+  const [sit, setSit] = useState<"m" | "v" | "f">(j.venc ? "f" : j.vivo ? "v" : "m");
+  const [ve, setVe] = useState<"" | "a" | "b">(j.venc === "a" || j.venc === "b" ? j.venc : "");
+  const [wo, setWo] = useState(j.wo);
+  const [data, setData] = useState(j.data ?? "");
+  const [hora, setHora] = useState(j.hora ?? "");
+  const [local, setLocal] = useState(j.local ?? "");
+  const [quadra, setQuadra] = useState(j.quadra ?? "");
+  const [obs, setObs] = useState(j.obs ?? "");
+  const [erro, setErro] = useState("");
+  const emp = j.fase === "g" && esp.empate;
+
+  const num = (s: string) => (s.trim() === "" ? null : /^\d+$/.test(s.trim()) ? Number(s) : NaN);
+  const muda = (set: (v: string) => void, v: string) => {
+    set(v);
+    if (sit === "m") setSit("f");
+  };
+  const passo = (set: (v: string) => void, atual: string, d: number) => muda(set, String(Math.max(0, (Number(atual) || 0) + d)));
+
+  async function salvar(e: React.FormEvent) {
+    e.preventDefault();
+    const a = num(sa);
+    const b = num(sb);
+    if (Number.isNaN(a) || Number.isNaN(b)) return setErro("O placar aceita só números.");
+    let venc: Jogo["venc"] = null;
+    if (sit === "f") {
+      venc = ve || null;
+      if (!venc) {
+        if (wo) return setErro("Escolha quem venceu por W.O.");
+        if (a == null || b == null) return setErro("Informe o placar ou escolha o vencedor.");
+        venc = a > b ? "a" : b > a ? "b" : "e";
+        if (venc === "e" && !emp) return setErro("Empate: escolha em Vencedor quem ganhou no desempate.");
+      }
+    }
+    const r = await onSalvar({ sa: a, sb: b, venc, wo: wo && !!venc, vivo: sit === "v", data: data || null, hora: hora || null, local: local.trim() || null, quadra: quadra.trim() || null, obs: obs.trim() || null });
+    if (r) setErro(r);
+  }
+
+  const lado = (k: "a" | "b", v: string, set: (v: string) => void) => (
+    <div className="grid justify-items-center gap-2 text-center">
+      <b className="text-lg leading-tight [overflow-wrap:anywhere]">{nomeEquipe(equipes, j[k])}</b>
+      <div className="flex items-center gap-1.5">
+        <button type="button" className="h-11 w-11 rounded-full bg-white/15 text-2xl" aria-label="Menos" onClick={() => passo(set, v, -1)}>−</button>
+        <input value={v} onChange={(e) => muda(set, e.target.value)} inputMode="numeric" maxLength={3} aria-label={`${esp.unidade} de ${nomeEquipe(equipes, j[k])}`} className="titulo h-14 w-16 rounded-lg border-0 bg-white text-center text-4xl text-nv" />
+        <button type="button" className="h-11 w-11 rounded-full bg-white/15 text-2xl" aria-label="Mais" onClick={() => passo(set, v, 1)}>+</button>
+      </div>
+    </div>
+  );
+
+  return (
+    <form onSubmit={salvar} className="grid gap-4">
+      <h2 className="text-3xl">Jogo {j.n}</h2>
+      <div className="grid grid-cols-2 gap-3 rounded-xl bg-nv p-4 text-white">{lado("a", sa, setSa)}{lado("b", sb, setSb)}</div>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3">
+        <label className="rotulo">Situação
+          <select className="campo" value={sit} onChange={(e) => setSit(e.target.value as "m" | "v" | "f")}>
+            <option value="m">Marcado</option><option value="v">Ao vivo</option><option value="f">Encerrado</option>
+          </select>
+        </label>
+        <label className="rotulo">Vencedor
+          <select className="campo" value={ve} onChange={(e) => { setVe(e.target.value as "" | "a" | "b"); if (e.target.value && sit === "m") setSit("f"); }}>
+            <option value="">Pelo placar</option><option value="a">{nomeEquipe(equipes, j.a)}</option><option value="b">{nomeEquipe(equipes, j.b)}</option>
+          </select>
+        </label>
+      </div>
+      <label className="flex min-h-11 items-center gap-2.5 font-semibold">
+        <input type="checkbox" className="h-5 w-5 accent-az" checked={wo} onChange={(e) => { setWo(e.target.checked); if (e.target.checked) setSit("f"); }} />
+        Vitória por W.O. (a outra equipe não compareceu)
+      </label>
+      {podeEditar && (
+        <>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
+            <label className="rotulo">Data<input type="date" className="campo" value={data} onChange={(e) => setData(e.target.value)} /></label>
+            <label className="rotulo">Hora<input type="time" className="campo" value={hora} onChange={(e) => setHora(e.target.value)} /></label>
+            <label className="rotulo">Local<input className="campo" value={local} onChange={(e) => setLocal(e.target.value)} maxLength={80} /></label>
+            <label className="rotulo">{esp.local}<input className="campo" value={quadra} onChange={(e) => setQuadra(e.target.value)} maxLength={30} /></label>
+          </div>
+          <label className="rotulo">Observação<input className="campo" value={obs} onChange={(e) => setObs(e.target.value)} maxLength={160} /></label>
+        </>
+      )}
+      {erro && <p role="alert" className="font-semibold text-co">{erro}</p>}
+      <div className="flex flex-wrap justify-between gap-2">
+        <div>{(j.venc || j.vivo || j.sa != null) && <button type="button" className="btn btn-r" onClick={onLimpar}>Limpar resultado</button>}</div>
+        <div className="flex gap-2"><button type="button" className="btn" onClick={onCancelar}>Cancelar</button><button className="btn btn-p">Salvar</button></div>
+      </div>
+    </form>
+  );
+}

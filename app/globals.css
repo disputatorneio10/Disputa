@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-nv: #0e1430;
+  --color-nv2: #16204a;
+  --color-az: #4ea3ff;
+  --color-azt: #1a3bd6;
+  --color-am: #ffd400;
+  --color-lr: #ff7a1a;
+  --color-co: #d4311f;
+  --color-ok: #1f9d63;
+  --color-pn: #eef1f8;
+  --color-lin: #d5dbea;
+  --color-mut: #5b6685;
+  --font-titulo: "Barlow Condensed", "Arial Narrow", Arial, sans-serif;
+}
+
+:root { color-scheme: light; }
+body { background: #fff; color: var(--color-nv); font-family: Barlow, "Segoe UI", system-ui, Arial, sans-serif; }
+h1, h2, h3, .titulo { font-family: var(--font-titulo); font-weight: 700; line-height: 1.05; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--color-am); outline-offset: 2px; box-shadow: 0 0 0 2px var(--color-nv); }
+
+@layer components {
+  .btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border-[1.5px] border-lin bg-white px-4 py-2 font-semibold transition hover:border-azt disabled:cursor-default disabled:opacity-50; }
+  .btn-p { @apply border-az bg-az text-[#0a1730] hover:border-az hover:brightness-95; }
+  .btn-y { @apply border-am bg-am text-nv hover:border-am hover:brightness-95; }
+  .btn-r { @apply text-co; }
+  .campo { @apply min-h-11 w-full rounded-lg border-[1.5px] border-lin bg-white px-3 py-2 text-base; }
+  .cartao { @apply rounded-xl bg-pn p-4; }
+  .tag { @apply inline-block rounded-full bg-lin px-2.5 py-0.5 text-[13px] font-semibold; }
+  .rotulo { @apply grid gap-1 text-[15px] font-semibold; }
+  .rotulo small { @apply font-normal text-mut; }
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff; }
+  .quebra { break-inside: avoid; }
+}

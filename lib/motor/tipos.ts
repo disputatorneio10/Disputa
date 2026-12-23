@@ -1,0 +1,69 @@
+export type Formato = "sorteio" | "gp" | "suico" | "mata" | "liga" | "grupos";
+export type ModoSorteio = "aleatorio" | "roleta";
+export type Lado = "a" | "b";
+export type Venc = Lado | "e" | null;
+/** G = ganhadores, P = perdedores, F = final, 3 = disputa de 3º lugar */
+export type Chave = "" | "G" | "P" | "F" | "3";
+
+export interface Config {
+  formato: Formato;
+  vidas: number;
+  grupos: number;
+  classif: number;
+  volta: boolean;
+  terceiro: boolean;
+  pontos: [number, number, number];
+}
+
+export interface Equipe {
+  id: string;
+  nome: string;
+  fora: boolean;
+  grupo: number | null;
+}
+
+export interface Jogo {
+  id: string;
+  n: number;
+  rodada: number;
+  fase: "g" | "e";
+  chave: Chave;
+  grupo: number | null;
+  a: string;
+  /** null = a equipe "a" folga (ou fica com o chapéu no suíço) */
+  b: string | null;
+  sa: number | null;
+  sb: number | null;
+  venc: Venc;
+  wo: boolean;
+  vivo: boolean;
+  data: string | null;
+  hora: string | null;
+  local: string | null;
+  quadra: string | null;
+  obs: string | null;
+}
+
+export type JogoNovo = Omit<Jogo, "id"> & { id: string };
+
+export type Proxima =
+  | { erro: string }
+  | { falta: number }
+  | { campeao: string }
+  | { nova: JogoNovo[]; grupos?: Record<string, number> };
+
+export interface Linha {
+  id: string;
+  grupo: number | null;
+  fora: boolean;
+  j: number;
+  v: number;
+  e: number;
+  d: number;
+  gp: number;
+  gc: number;
+  pts: number;
+  folga: number;
+  caiu: number;
+  t3: number;
+}

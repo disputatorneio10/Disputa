@@ -1,0 +1,85 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Config, Equipe, Formato, Jogo } from "@/lib/motor";
+
+export interface TorneioDB {
+  id: string;
+  dono: string;
+  slug: string;
+  nome: string;
+  esporte: string;
+  esporte_outro: string | null;
+  formato: Formato;
+  vidas: number;
+  grupos: number;
+  classif: number;
+  volta: boolean;
+  terceiro: boolean;
+  modo_sorteio: "aleatorio" | "roleta";
+  pontos: number[];
+  ini: string | null;
+  fim: string | null;
+  local: string | null;
+  obs: string | null;
+  publico: boolean;
+  divulgar: boolean;
+  oculto: boolean;
+  criado: string;
+}
+export interface EquipeDB extends Equipe {
+  torneio_id: string;
+  ordem: number;
+}
+export interface JogadorDB {
+  id: string;
+  equipe_id: string;
+  nome: string;
+  numero: number | null;
+  funcao: string | null;
+}
+export interface Patrocinador {
+  id: string;
+  nome: string;
+  url: string | null;
+  logo_url: string | null;
+  ordem: number;
+}
+export interface Dados {
+  torneio: TorneioDB;
+  equipes: EquipeDB[];
+  jogos: Jogo[];
+  jogadores: JogadorDB[];
+  patrocinadores: Patrocinador[];
+}
+
+export const configDe = (t: TorneioDB): Config => ({
+  formato: t.formato,
+  vidas: t.vidas,
+  grupos: t.grupos,
+  classif: t.classif,
+  volta: t.volta,
+  terceiro: t.terceiro,
+  pontos: [t.pontos[0] ?? 3, t.pontos[1] ?? 1, t.pontos[2] ?? 0],
+});
+
+type Chave = { id: string } | { slug: string };
+
+export async function carregarDados(sb: SupabaseClient, chave: Chave): Promise<Dados | null> {
+  const q = sb.from("torneios").select("*");
+  const { data: t } = await ("id" in chave ? q.eq("id", chave.id) : q.eq("slug", chave.slug)).maybeSingle();
+  if (!t) return null;
+  const [eq, jg, jd, pt] = await Promise.all([
+    sb.from("equipes").select("*").eq("torneio_id", t.id).order("ordem").order("nome"),
+    sb.from("jogos").select("*").eq("torneio_id", t.id).order("n"),
+    sb.from("jogadores").select("id,equipe_id,nome,numero,funcao").eq("torneio_id", t.id).order("numero"),
+    sb.from("patrocinadores").select("*").eq("torneio_id", t.id).order("ordem"),
+  ]);
+  return {
+    torneio: t as TorneioDB,
+    equipes: (eq.data ?? []) as EquipeDB[],
+    jogos: (jg.data ?? []) as Jogo[],
+    jogadores: (jd.data ?? []) as JogadorDB[],
+    patrocinadores: (pt.data ?? []) as Patrocinador[],
+  };
+}
+
+export const nomeEquipe = (equipes: Equipe[], id: string | null) => (id ? (equipes.find((e) => e.id === id)?.nome ?? "Equipe removida") : "Folga");

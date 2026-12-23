@@ -1,0 +1,333 @@
+-- Disputa Pro: banco de dados. Cole tudo no SQL Editor do Supabase e clique em Run.
+-- Pode rodar de novo sem apagar nada.
+
+
+
+-- ============ PLANOS ============
+create table if not exists public.planos (
+  id text primary key,
+  nome text not null,
+  max_torneios int not null,
+  max_equipes int not null,
+  preco_centavos int not null default 0
+);
+insert into public.planos (id, nome, max_torneios, max_equipes, preco_centavos) values
+  ('gratis', 'Grátis', 3, 16, 0),
+  ('pro', 'Pro', 50, 128, 2990),
+  ('ilimitado', 'Ilimitado', 100000, 512, 9990)
+on conflict (id) do nothing;
+
+-- ============ CONTAS ============
+create table if not exists public.contas (
+  id uuid primary key references auth.users(id) on delete cascade,
+  email text,
+  nome text,
+  plano text not null default 'gratis' references public.planos(id),
+  admin boolean not null default false,
+  bloqueado boolean not null default false,
+  criado timestamptz not null default now()
+);
+
+create or replace function public.nova_conta() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.contas (id, email, nome)
+  values (new.id, new.email, coalesce(new.raw_user_meta_data->>'full_name', new.raw_user_meta_data->>'nome', split_part(new.email,'@',1)))
+  on conflict (id) do nothing;
+  return new;
+end $$;
+drop trigger if exists ao_criar_usuario on auth.users;
+create trigger ao_criar_usuario after insert on auth.users for each row execute function public.nova_conta();
+insert into public.contas (id, email, nome)
+  select id, email, split_part(email,'@',1) from auth.users on conflict (id) do nothing;
+
+create or replace function public.sou_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select admin and not bloqueado from public.contas where id = auth.uid()), false)
+$$;
+create or replace function public.estou_bloqueado() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select bloqueado from public.contas where id = auth.uid()), false)
+$$;
+
+-- ============ TORNEIOS ============
+create table if not exists public.torneios (
+  id uuid primary key default gen_random_uuid(),
+  dono uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  slug text not null unique check (slug ~ '^[a-z0-9-]{4,60}$'),
+  nome text not null check (length(nome) between 1 and 80),
+  esporte text not null default 'bocha',
+  esporte_outro text,
+  formato text not null default 'suico' check (formato in ('sorteio','gp','suico','mata','liga','grupos')),
+  vidas int not null default 2 check (vidas between 1 and 3),
+  grupos int not null default 2 check (grupos between 2 and 16),
+  classif int not null default 2 check (classif between 1 and 8),
+  volta boolean not null default false,
+  terceiro boolean not null default false,
+  modo_sorteio text not null default 'aleatorio' check (modo_sorteio in ('aleatorio','roleta')),
+  pontos int[] not null default '{3,1,0}',
+  ini date, fim date,
+  local text, obs text,
+  publico boolean not null default false,
+  divulgar boolean not null default false,
+  oculto boolean not null default false,
+  criado timestamptz not null default now()
+);
+create index if not exists torneios_dono on public.torneios(dono);
+
+create table if not exists public.membros (
+  torneio_id uuid references public.torneios(id) on delete cascade,
+  user_id uuid references auth.users(id) on delete cascade,
+  papel text not null check (papel in ('organizador','mesario')),
+  primary key (torneio_id, user_id)
+);
+
+create table if not exists public.convites (
+  codigo text primary key default substr(md5(random()::text || clock_timestamp()::text), 1, 12),
+  torneio_id uuid not null references public.torneios(id) on delete cascade,
+  papel text not null check (papel in ('organizador','mesario')),
+  criado timestamptz not null default now()
+);
+
+-- funções de permissão
+create or replace function public.eh_dono(t uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.torneios where id = t and dono = auth.uid())
+$$;
+create or replace function public.pode_editar(t uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select not public.estou_bloqueado() and (
+    public.sou_admin()
+    or exists (select 1 from public.torneios where id = t and dono = auth.uid())
+    or exists (select 1 from public.membros where torneio_id = t and user_id = auth.uid() and papel = 'organizador'))
+$$;
+create or replace function public.pode_lancar(t uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.pode_editar(t) or (not public.estou_bloqueado() and
+    exists (select 1 from public.membros where torneio_id = t and user_id = auth.uid() and papel = 'mesario'))
+$$;
+create or replace function public.pode_ver(t uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.torneios x where x.id = t and (
+      (x.publico and not x.oculto
+        and not exists (select 1 from public.contas c where c.id = x.dono and c.bloqueado))
+      or x.dono = auth.uid()
+      or public.sou_admin()
+      or exists (select 1 from public.membros m where m.torneio_id = t and m.user_id = auth.uid())))
+$$;
+
+-- ============ EQUIPES, JOGADORES, JOGOS ============
+create table if not exists public.equipes (
+  id uuid primary key default gen_random_uuid(),
+  torneio_id uuid not null references public.torneios(id) on delete cascade,
+  nome text not null check (length(nome) between 1 and 60),
+  fora boolean not null default false,
+  grupo int,
+  ordem int not null default 0,
+  unique (torneio_id, nome)
+);
+create index if not exists equipes_t on public.equipes(torneio_id);
+
+-- contato fica separado: o público não vê
+create table if not exists public.equipes_contato (
+  equipe_id uuid primary key references public.equipes(id) on delete cascade,
+  torneio_id uuid not null references public.torneios(id) on delete cascade,
+  contato text check (length(contato) <= 160)
+);
+
+create table if not exists public.jogadores (
+  id uuid primary key default gen_random_uuid(),
+  equipe_id uuid not null references public.equipes(id) on delete cascade,
+  torneio_id uuid not null references public.torneios(id) on delete cascade,
+  nome text not null check (length(nome) between 1 and 80),
+  numero int,
+  funcao text
+);
+create index if not exists jogadores_e on public.jogadores(equipe_id);
+
+create table if not exists public.jogos (
+  id uuid primary key default gen_random_uuid(),
+  torneio_id uuid not null references public.torneios(id) on delete cascade,
+  n int not null,
+  rodada int not null,
+  fase text not null default 'e' check (fase in ('g','e')),
+  chave text not null default '' check (chave in ('','G','P','F','3')),
+  grupo int,
+  a uuid not null references public.equipes(id) on delete cascade,
+  b uuid references public.equipes(id) on delete cascade,
+  sa int check (sa >= 0), sb int check (sb >= 0),
+  venc text check (venc in ('a','b','e')),
+  wo boolean not null default false,
+  vivo boolean not null default false,
+  data date, hora text, local text, quadra text, obs text,
+  unique (torneio_id, n)
+);
+create index if not exists jogos_t on public.jogos(torneio_id);
+
+create table if not exists public.patrocinadores (
+  id uuid primary key default gen_random_uuid(),
+  torneio_id uuid not null references public.torneios(id) on delete cascade,
+  nome text not null check (length(nome) between 1 and 80),
+  url text, logo_url text,
+  ordem int not null default 0
+);
+
+create table if not exists public.auditoria (
+  id bigint generated always as identity primary key,
+  torneio_id uuid references public.torneios(id) on delete cascade,
+  user_id uuid default auth.uid(),
+  acao text not null,
+  detalhe jsonb,
+  criado timestamptz not null default now()
+);
+create index if not exists auditoria_t on public.auditoria(torneio_id, criado desc);
+
+-- ============ LIMITES DO PLANO ============
+create or replace function public.limite_torneios() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare lim int; qtd int;
+begin
+  if public.estou_bloqueado() then raise exception 'conta bloqueada' using errcode = '42501'; end if;
+  select p.max_torneios into lim from public.contas c join public.planos p on p.id = c.plano where c.id = new.dono;
+  select count(*) into qtd from public.torneios where dono = new.dono;
+  if qtd >= coalesce(lim, 3) then raise exception 'limite de torneios do plano' using errcode = 'P0001'; end if;
+  return new;
+end $$;
+drop trigger if exists limite_torneios on public.torneios;
+create trigger limite_torneios before insert on public.torneios for each row execute function public.limite_torneios();
+
+create or replace function public.limite_equipes() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare lim int; qtd int;
+begin
+  select p.max_equipes into lim from public.torneios t join public.contas c on c.id = t.dono join public.planos p on p.id = c.plano where t.id = new.torneio_id;
+  select count(*) into qtd from public.equipes where torneio_id = new.torneio_id;
+  if qtd >= coalesce(lim, 16) then raise exception 'limite de equipes do plano' using errcode = 'P0001'; end if;
+  return new;
+end $$;
+drop trigger if exists limite_equipes on public.equipes;
+create trigger limite_equipes before insert on public.equipes for each row execute function public.limite_equipes();
+
+-- registra mudanças importantes de jogos
+create or replace function public.audita_jogo() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'UPDATE' and (old.venc is distinct from new.venc or old.sa is distinct from new.sa or old.sb is distinct from new.sb) then
+    insert into public.auditoria (torneio_id, acao, detalhe)
+    values (new.torneio_id, 'resultado', jsonb_build_object('jogo', new.n, 'antes', jsonb_build_object('sa', old.sa, 'sb', old.sb, 'venc', old.venc), 'depois', jsonb_build_object('sa', new.sa, 'sb', new.sb, 'venc', new.venc)));
+  end if;
+  return new;
+end $$;
+drop trigger if exists audita_jogo on public.jogos;
+create trigger audita_jogo after update on public.jogos for each row execute function public.audita_jogo();
+
+-- ============ LANÇAR RESULTADO (mesário só mexe nisto) ============
+create or replace function public.lancar_resultado(p_jogo uuid, p_sa int, p_sb int, p_venc text, p_wo boolean, p_vivo boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare t uuid;
+begin
+  select torneio_id into t from public.jogos where id = p_jogo;
+  if t is null or not public.pode_lancar(t) then raise exception 'sem permissão' using errcode = '42501'; end if;
+  if p_venc is not null and p_venc not in ('a','b','e') then raise exception 'vencedor inválido'; end if;
+  update public.jogos set sa = p_sa, sb = p_sb, venc = p_venc, wo = coalesce(p_wo,false), vivo = coalesce(p_vivo,false) where id = p_jogo;
+end $$;
+
+-- ============ CONVITES (organizador / mesário) ============
+create or replace function public.entrar_com_convite(p_codigo text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare c public.convites; slug_ text;
+begin
+  if auth.uid() is null then raise exception 'entre na sua conta primeiro' using errcode = '42501'; end if;
+  select * into c from public.convites where codigo = p_codigo;
+  if c.codigo is null then raise exception 'convite inválido'; end if;
+  insert into public.membros (torneio_id, user_id, papel) values (c.torneio_id, auth.uid(), c.papel)
+  on conflict (torneio_id, user_id) do update set papel = excluded.papel;
+  return c.torneio_id;
+end $$;
+
+-- ============ ADMIN ============
+create or replace function public.admin_resumo() returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.sou_admin() then raise exception 'só administrador' using errcode = '42501'; end if;
+  return jsonb_build_object(
+    'contas', (select count(*) from public.contas),
+    'torneios', (select count(*) from public.torneios),
+    'equipes', (select count(*) from public.equipes),
+    'jogos', (select count(*) from public.jogos),
+    'receita_mensal_centavos', (select coalesce(sum(p.preco_centavos),0) from public.contas c join public.planos p on p.id = c.plano where not c.bloqueado));
+end $$;
+
+-- ============ SEGURANÇA (RLS) ============
+alter table public.planos enable row level security;
+alter table public.contas enable row level security;
+alter table public.torneios enable row level security;
+alter table public.membros enable row level security;
+alter table public.convites enable row level security;
+alter table public.equipes enable row level security;
+alter table public.equipes_contato enable row level security;
+alter table public.jogadores enable row level security;
+alter table public.jogos enable row level security;
+alter table public.patrocinadores enable row level security;
+alter table public.auditoria enable row level security;
+
+do $$ declare r record; begin
+  for r in select policyname, tablename from pg_policies where schemaname = 'public' loop
+    execute format('drop policy %I on public.%I', r.policyname, r.tablename);
+  end loop;
+end $$;
+
+create policy planos_ler on public.planos for select using (true);
+
+create policy contas_ler on public.contas for select using (id = auth.uid() or public.sou_admin());
+create policy contas_nome on public.contas for update using (id = auth.uid()) with check (id = auth.uid());
+
+create policy torneios_ler on public.torneios for select using (dono = auth.uid() or public.pode_ver(id));
+create policy torneios_criar on public.torneios for insert with check (dono = auth.uid() and not public.estou_bloqueado());
+create policy torneios_editar on public.torneios for update using (public.pode_editar(id)) with check (public.pode_editar(id));
+create policy torneios_apagar on public.torneios for delete using (dono = auth.uid() or public.sou_admin());
+
+create policy membros_ler on public.membros for select using (user_id = auth.uid() or public.pode_editar(torneio_id));
+create policy membros_gerir on public.membros for delete using (public.eh_dono(torneio_id) or public.sou_admin());
+
+create policy convites_gerir on public.convites for all using (public.pode_editar(torneio_id)) with check (public.pode_editar(torneio_id));
+
+create policy equipes_ler on public.equipes for select using (public.pode_ver(torneio_id));
+create policy equipes_gerir on public.equipes for all using (public.pode_editar(torneio_id)) with check (public.pode_editar(torneio_id));
+
+create policy contato_ler on public.equipes_contato for select using (public.pode_lancar(torneio_id));
+create policy contato_gerir on public.equipes_contato for all using (public.pode_editar(torneio_id)) with check (public.pode_editar(torneio_id));
+
+create policy jogadores_ler on public.jogadores for select using (public.pode_ver(torneio_id));
+create policy jogadores_gerir on public.jogadores for all using (public.pode_editar(torneio_id)) with check (public.pode_editar(torneio_id));
+
+create policy jogos_ler on public.jogos for select using (public.pode_ver(torneio_id));
+create policy jogos_gerir on public.jogos for all using (public.pode_editar(torneio_id)) with check (public.pode_editar(torneio_id));
+
+create policy patroc_ler on public.patrocinadores for select using (public.pode_ver(torneio_id));
+create policy patroc_gerir on public.patrocinadores for all using (public.pode_editar(torneio_id)) with check (public.pode_editar(torneio_id));
+
+create policy auditoria_ler on public.auditoria for select using (public.pode_editar(torneio_id));
+
+-- a conta só pode mudar o próprio nome; plano e bloqueio só pelo painel admin (funções abaixo)
+create or replace function public.admin_atualizar_conta(p_id uuid, p_plano text, p_bloqueado boolean, p_admin boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.sou_admin() then raise exception 'só administrador' using errcode = '42501'; end if;
+  update public.contas set plano = coalesce(p_plano, plano), bloqueado = coalesce(p_bloqueado, bloqueado), admin = coalesce(p_admin, admin) where id = p_id;
+end $$;
+
+create or replace function public.admin_ocultar_torneio(p_id uuid, p_oculto boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.sou_admin() then raise exception 'só administrador' using errcode = '42501'; end if;
+  update public.torneios set oculto = p_oculto where id = p_id;
+end $$;
+
+grant usage on schema public to anon, authenticated;
+grant select on all tables in schema public to anon, authenticated;
+grant insert, update, delete on public.torneios, public.equipes, public.equipes_contato, public.jogadores, public.jogos, public.patrocinadores, public.convites, public.membros to authenticated;
+revoke update on public.contas from authenticated, anon;
+grant update (nome) on public.contas to authenticated;
+grant execute on all functions in schema public to anon, authenticated;
+revoke execute on function public.admin_resumo(), public.admin_atualizar_conta(uuid,text,boolean,boolean), public.admin_ocultar_torneio(uuid,boolean) from anon;
