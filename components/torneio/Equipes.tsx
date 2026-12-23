@@ -5,6 +5,7 @@ import { adicionarEquipes, erroTexto } from "@/lib/acoes";
 import { bolas } from "./CartaoJogo";
 import { reinscricao, vidas, vidasMax } from "@/lib/motor";
 import { configDe, type EquipeDB } from "@/lib/dados";
+import MontarDuplas from "@/components/grupo/MontarDuplas";
 import type { Ctx } from "./tipos";
 
 const linhas = (s: string) => [...new Map(s.split("\n").map((x) => x.trim().replace(/^\d+\s*[.)-]\s+/, "").slice(0, 60)).filter(Boolean).map((x) => [x.toLowerCase(), x])).values()];
@@ -28,6 +29,7 @@ export default function Equipes({ ctx }: { ctx: Ctx }) {
   }
   const [contatos, setContatos] = useState<Record<string, string>>({});
   const [novo, setNovo] = useState(false);
+  const [duplas, setDuplas] = useState(false);
   const [texto, setTexto] = useState("");
   const [editando, setEditando] = useState<EquipeDB | null>(null);
   const [aberta, setAberta] = useState<string | null>(null);
@@ -94,7 +96,7 @@ export default function Equipes({ ctx }: { ctx: Ctx }) {
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-3xl">{equipes.length} equipes</h2>
-        {podeEditar && (!sorteado || entraDepois) && <button className="btn btn-p" onClick={() => setNovo(true)}>+ Adicionar equipe</button>}
+        {podeEditar && (!sorteado || entraDepois) && <span className="flex flex-wrap gap-2">{torneio.grupo_id && <button className="btn btn-y" onClick={() => setDuplas(true)}>Montar duplas/trios do grupo</button>}<button className="btn btn-p" onClick={() => setNovo(true)}>+ Adicionar equipe</button></span>}
       </div>
       {sorteado && entraDepois && podeEditar && <p className="mt-1 text-sm text-mut">Equipes adicionadas agora entram com todas as vidas no próximo sorteio.</p>}
       {reins && podeEditar && <p className="mt-2 rounded-lg bg-am/30 p-3 font-semibold">Reinscrições abertas até o sorteio da rodada {reins.rodada}. Use o botão Reinscrever ao lado de quem pagou.</p>}
@@ -168,6 +170,7 @@ export default function Equipes({ ctx }: { ctx: Ctx }) {
           </form>
         )}
       </Modal>
+      {torneio.grupo_id && <MontarDuplas ctx={ctx} aberto={duplas} onFechar={() => setDuplas(false)} />}
     </>
   );
 }

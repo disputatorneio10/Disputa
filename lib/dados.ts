@@ -19,6 +19,7 @@ export interface TorneioDB {
   partidas: string[] | null;
   regra_confronto: "pontos" | "partidas";
   criterios: string[] | null;
+  grupo_id: string | null;
   modo_sorteio: "aleatorio" | "roleta";
   pontos: number[];
   ini: string | null;

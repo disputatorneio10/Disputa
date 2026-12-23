@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseNavegador } from "@/lib/supabase/client";
 import { ESPORTES, FORMATOS, gerarSlug } from "@/lib/util";
@@ -24,6 +24,14 @@ export default function FormNovo() {
   const [vidasN, setVidasN] = useState(2);
   const [reinsc, setReinsc] = useState(false);
   const [reinscAte, setReinscAte] = useState(2);
+  const [grupoId, setGrupoId] = useState("");
+  const [grupos, setGrupos] = useState<{ id: string; nome: string }[]>([]);
+  useEffect(() => {
+    const sb = supabaseNavegador();
+    sb.auth.getUser().then(({ data }) => {
+      if (data.user) sb.from("grupos").select("id,nome").eq("dono", data.user.id).order("nome").then((r) => setGrupos(r.data ?? []));
+    });
+  }, []);
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const digitadas = linhas(eq);
@@ -45,7 +53,7 @@ export default function FormNovo() {
     setOcupado(true);
     const sb = supabaseNavegador();
     const slug = gerarSlug(nome);
-    const { data: t, error } = await sb.from("torneios").insert({ slug, nome: nome.trim(), esporte, formato, modo_sorteio: modo, ini: ini || null, local: local.trim() || null, pontos: ESPORTES[esporte].pontos, ...(formato === "sorteio" ? { vidas: vidasN } : {}), ...(partidas.length ? { partidas, regra_confronto: regra } : {}), ...(reinsc && ["sorteio", "suico", "gp"].includes(formato) ? { reinscricao: true, reinscricao_ate: reinscAte } : {}) }).select("id").single();
+    const { data: t, error } = await sb.from("torneios").insert({ slug, nome: nome.trim(), esporte, formato, modo_sorteio: modo, ini: ini || null, local: local.trim() || null, pontos: ESPORTES[esporte].pontos, ...(grupoId ? { grupo_id: grupoId } : {}), ...(formato === "sorteio" ? { vidas: vidasN } : {}), ...(partidas.length ? { partidas, regra_confronto: regra } : {}), ...(reinsc && ["sorteio", "suico", "gp"].includes(formato) ? { reinscricao: true, reinscricao_ate: reinscAte } : {}) }).select("id").single();
     if (error || !t) { setOcupado(false); return setErro(erroTexto(error) ?? "Não foi possível criar."); }
     if (lista.length) {
       const r = await sb.from("equipes").insert(lista.map((n, i) => ({ torneio_id: t.id, nome: n, ordem: i })));
@@ -62,6 +70,15 @@ export default function FormNovo() {
         <label className="rotulo">Esporte<select className="campo" value={esporte} onChange={(e) => setEsporte(e.target.value)}>{Object.entries(ESPORTES).map(([k, v]) => <option key={k} value={k}>{v.nome}</option>)}</select></label>
         <label className="rotulo">Data de início<input type="date" className="campo" value={ini} onChange={(e) => setIni(e.target.value)} /></label>
       </div>
+      {grupos.length > 0 && (
+        <label className="rotulo">Grupo (opcional)
+          <select className="campo" value={grupoId} onChange={(e) => setGrupoId(e.target.value)}>
+            <option value="">Sem grupo</option>
+            {grupos.map((g) => <option key={g.id} value={g.id}>{g.nome}</option>)}
+          </select>
+          {grupoId && <small>Depois de criar, na aba Equipes use “Montar duplas/trios do grupo”. Os jogadores do grupo passam a ver o torneio.</small>}
+        </label>
+      )}
       <label className="rotulo">Local principal<input className="campo" value={local} maxLength={80} onChange={(e) => setLocal(e.target.value)} /></label>
       <fieldset className="grid gap-2">
         <legend className="mb-1 font-semibold">Formato</legend>
