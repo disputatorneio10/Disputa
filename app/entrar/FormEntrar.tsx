@@ -59,41 +59,56 @@ export default function FormEntrar({ volta }: { volta: string }) {
     await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${origem}/auth/callback?volta=${encodeURIComponent(volta)}` } });
   }
 
-  const titulo = modo === "entrar" ? "Entrar" : modo === "criar" ? "Criar conta" : "Recuperar senha";
-  const sub = modo === "entrar" ? "Acesse seus torneios e grupos." : modo === "criar" ? "Leva menos de um minuto." : "Enviaremos um link para criar nova senha.";
+  const titulo = modo === "entrar" ? "Bem-vindo" : modo === "criar" ? "Criar conta" : "Recuperar senha";
+  const sub = modo === "entrar" ? "Acesse seus torneios e grupos com segurança." : modo === "criar" ? "Leva menos de um minuto." : "Enviaremos um link para criar nova senha.";
   const [ver, setVer] = useState(false);
+  const campo = "h-12 w-full rounded-lg border-0 bg-white pl-11 pr-3 text-base text-nv placeholder:text-mut/70";
+  const Icone = ({ d }: { d: string }) => (
+    <svg aria-hidden viewBox="0 0 24 24" className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 fill-none stroke-[#8a96b8] stroke-[1.7]" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+  );
   return (
-    <form onSubmit={enviar} className="grid gap-4">
-      <div><h1 className="text-4xl">{titulo}</h1><p className="text-mut">{sub}</p></div>
+    <form onSubmit={enviar} className="grid gap-4 text-white">
+      <div><h1 className="text-4xl">{titulo}</h1><p className="text-sm text-white/80">{sub}</p></div>
       {modo !== "esqueci" && (
-        <div className="grid grid-cols-2 gap-1 rounded-lg bg-pn p-1" role="tablist">
-          <button type="button" role="tab" aria-selected={modo === "entrar"} onClick={() => setModo("entrar")} className={`rounded-md py-2 font-semibold ${modo === "entrar" ? "bg-white shadow" : "text-mut"}`}>Entrar</button>
-          <button type="button" role="tab" aria-selected={modo === "criar"} onClick={() => setModo("criar")} className={`rounded-md py-2 font-semibold ${modo === "criar" ? "bg-white shadow" : "text-mut"}`}>Criar conta</button>
+        <div className="grid grid-cols-2 gap-1 rounded-lg bg-white/15 p-1" role="tablist">
+          <button type="button" role="tab" aria-selected={modo === "entrar"} onClick={() => setModo("entrar")} className={`rounded-md py-2 text-sm font-semibold ${modo === "entrar" ? "bg-white text-nv shadow" : "text-white/85"}`}>Entrar</button>
+          <button type="button" role="tab" aria-selected={modo === "criar"} onClick={() => setModo("criar")} className={`rounded-md py-2 text-sm font-semibold ${modo === "criar" ? "bg-white text-nv shadow" : "text-white/85"}`}>Criar conta</button>
         </div>
       )}
       {modo === "criar" && (
-        <label className="rotulo">Seu nome<input name="nome" className="campo" autoComplete="name" maxLength={60} /></label>
-      )}
-      <label className="rotulo">E-mail<input name="email" type="email" required className="campo" autoComplete="email" /></label>
-      {modo !== "esqueci" && (
-        <label className="rotulo">Senha
-          <span className="relative block">
-            <input name="senha" type={ver ? "text" : "password"} required className="campo !pr-20" autoComplete={modo === "criar" ? "new-password" : "current-password"} />
-            <button type="button" onClick={() => setVer(!ver)} className="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 text-sm font-semibold text-azt">{ver ? "Ocultar" : "Mostrar"}</button>
-          </span>
-          {modo === "criar" && <small>Mínimo de 8 caracteres.</small>}
+        <label className="grid gap-1 text-sm font-bold">Seu nome
+          <span className="relative block"><Icone d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" /><input name="nome" className={campo} autoComplete="name" maxLength={60} /></span>
         </label>
       )}
-      {erro && <p role="alert" className="font-semibold text-co">{erro}</p>}
-      {msg && <p role="status" className="font-semibold text-ok">{msg}</p>}
-      <button className="btn btn-p" disabled={ocupado}>{modo === "entrar" ? "Entrar" : modo === "criar" ? "Criar conta" : "Enviar link"}</button>
-      {process.env.NEXT_PUBLIC_GOOGLE === "1" && modo !== "esqueci" && (
-        <button type="button" className="btn" onClick={google}>Continuar com Google</button>
+      <label className="grid gap-1 text-sm font-bold">E-mail
+        <span className="relative block"><Icone d="M4 6h16v12H4zM4 7l8 6 8-6" /><input name="email" type="email" required className={campo} autoComplete="email" /></span>
+      </label>
+      {modo !== "esqueci" && (
+        <label className="grid gap-1 text-sm font-bold">Senha
+          <span className="relative block">
+            <Icone d="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3" />
+            <input name="senha" type={ver ? "text" : "password"} required className={`${campo} !pr-12`} autoComplete={modo === "criar" ? "new-password" : "current-password"} />
+            <button type="button" onClick={() => setVer(!ver)} aria-label={ver ? "Ocultar senha" : "Mostrar senha"} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8a96b8] hover:text-nv">
+              <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current stroke-[1.7]" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" />{ver && <path d="M4 20 20 4" />}</svg>
+            </button>
+          </span>
+          {modo === "criar" && <small className="font-normal text-white/75">Mínimo de 8 caracteres.</small>}
+        </label>
       )}
-      <div className="flex flex-wrap justify-between gap-2 text-sm">
-        {modo === "entrar" && <button type="button" className="underline" onClick={() => setModo("esqueci")}>Esqueci a senha</button>}
-        {modo === "esqueci" && <button type="button" className="underline" onClick={() => setModo("entrar")}>Voltar para entrar</button>}
-      </div>
+      {modo === "entrar" && <button type="button" className="justify-self-start text-sm font-bold underline-offset-2 hover:underline" onClick={() => setModo("esqueci")}>Esqueci minha senha</button>}
+      {erro && <p role="alert" className="rounded-lg bg-white p-2.5 text-sm font-semibold text-co">{erro}</p>}
+      {msg && <p role="status" className="rounded-lg bg-white p-2.5 text-sm font-semibold text-ok">{msg}</p>}
+      <button className="flex h-12 items-center justify-center gap-2 rounded-lg bg-am font-bold text-nv shadow-lg transition hover:brightness-95 disabled:opacity-60" disabled={ocupado}>
+        {modo === "entrar" ? "Entrar no sistema" : modo === "criar" ? "Criar minha conta" : "Enviar link"}
+        <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current stroke-2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+      </button>
+      {process.env.NEXT_PUBLIC_GOOGLE === "1" && modo !== "esqueci" && (
+        <>
+          <div className="flex items-center gap-3 text-xs text-white/70"><span className="h-px grow bg-white/30" />ou<span className="h-px grow bg-white/30" /></div>
+          <button type="button" className="h-12 rounded-lg bg-white/90 font-semibold text-nv hover:bg-white" onClick={google}>Entrar com Google</button>
+        </>
+      )}
+      {modo === "esqueci" && <button type="button" className="justify-self-start text-sm font-bold underline" onClick={() => setModo("entrar")}>Voltar para entrar</button>}
     </form>
   );
 }
