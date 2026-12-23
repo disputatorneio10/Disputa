@@ -13,6 +13,10 @@ export interface Config {
   volta: boolean;
   terceiro: boolean;
   pontos: [number, number, number];
+  /** quem perde pode pagar a reinscrição e voltar */
+  reinscricao?: boolean;
+  /** última rodada em que a equipe eliminada ainda pode voltar (padrão 2) */
+  reinscricaoAte?: number;
 }
 
 export interface Equipe {
@@ -20,6 +24,8 @@ export interface Equipe {
   nome: string;
   fora: boolean;
   grupo: number | null;
+  /** rodada em que voltou ao torneio por reinscrição; derrotas anteriores deixam de contar */
+  reentrada?: number | null;
 }
 
 export interface Jogo {

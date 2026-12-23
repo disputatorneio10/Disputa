@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Modal from "@/components/Modal";
 import { adicionarEquipes, erroTexto } from "@/lib/acoes";
 import { bolas } from "./CartaoJogo";
-import { vidas, vidasMax } from "@/lib/motor";
+import { reinscricao, vidas, vidasMax } from "@/lib/motor";
 import { configDe, type EquipeDB } from "@/lib/dados";
 import type { Ctx } from "./tipos";
 
@@ -16,6 +16,16 @@ export default function Equipes({ ctx }: { ctx: Ctx }) {
   const sorteado = jogos.length > 0;
   const vd = vidas(c, equipes, jogos);
   const mx = vidasMax(c);
+  const entraDepois = ["suico", "sorteio", "gp"].includes(c.formato);
+  const reins = reinscricao(c, equipes, jogos);
+
+  async function reinscrever(e: EquipeDB) {
+    if (!reins || !window.confirm(`Confirmar o pagamento da reinscrição de ${e.nome}? A equipe volta com todas as vidas na rodada ${reins.rodada}.`)) return;
+    const r = await sb.from("equipes").update({ reentrada: reins.rodada }).eq("id", e.id);
+    if (r.error) return aviso(erroTexto(r.error) ?? "");
+    aviso(`${e.nome} reinscrita para a rodada ${reins.rodada}.`);
+    await recarregar();
+  }
   const [contatos, setContatos] = useState<Record<string, string>>({});
   const [novo, setNovo] = useState(false);
   const [texto, setTexto] = useState("");
@@ -84,8 +94,10 @@ export default function Equipes({ ctx }: { ctx: Ctx }) {
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-3xl">{equipes.length} equipes</h2>
-        {podeEditar && !sorteado && <button className="btn btn-p" onClick={() => setNovo(true)}>Adicionar equipes</button>}
+        {podeEditar && (!sorteado || entraDepois) && <button className="btn btn-p" onClick={() => setNovo(true)}>+ Adicionar equipe</button>}
       </div>
+      {sorteado && entraDepois && podeEditar && <p className="mt-1 text-sm text-mut">Equipes adicionadas agora entram com todas as vidas no próximo sorteio.</p>}
+      {reins && podeEditar && <p className="mt-2 rounded-lg bg-am/30 p-3 font-semibold">Reinscrições abertas até o sorteio da rodada {reins.rodada}. Use o botão Reinscrever ao lado de quem pagou.</p>}
       <div className="mt-2">
         {equipes.length === 0 && <p className="text-mut">Nenhuma equipe cadastrada.</p>}
         {equipes.map((e) => {
@@ -98,7 +110,11 @@ export default function Equipes({ ctx }: { ctx: Ctx }) {
                   <span className="ml-2 text-sm text-mut">{jg.length ? `${jg.length} jogadores` : ""}</span>
                   {podeEditar && contatos[e.id] && <><br /><span className="text-sm text-mut">{contatos[e.id]}</span></>}
                 </button>
-                <span>{e.fora ? <span className="tag">Desistiu</span> : mx > 1 ? bolas(vd[e.id] ?? 0, mx) : null}</span>
+                <span className="flex items-center gap-2">
+                  {e.reentrada ? <span className="tag">Reinscrita</span> : null}
+                  {e.fora ? <span className="tag">Desistiu</span> : sorteado && (vd[e.id] ?? 0) <= 0 ? <span className="tag">Eliminada</span> : mx > 1 ? bolas(vd[e.id] ?? 0, mx) : null}
+                  {podeEditar && reins?.ids.includes(e.id) && <button className="btn btn-y" onClick={() => reinscrever(e)}>Reinscrever</button>}
+                </span>
                 {podeEditar && <button className="btn" onClick={() => { setErro(""); setEditando(e); }} aria-label={`Editar ${e.nome}`}>Editar</button>}
               </div>
               {aberta === e.id && (

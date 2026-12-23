@@ -4,7 +4,7 @@ import { supabaseNavegador } from "@/lib/supabase/client";
 import { carregarDados, configDe, nomeEquipe, type Dados } from "@/lib/dados";
 import { ESPORTES, FORMATOS, periodo, siteUrl } from "@/lib/util";
 import { apagarJogos, atualizarJogo, lancarResultado, salvarSorteio } from "@/lib/acoes";
-import { invalida, nomeRodada, passosRoleta, proxima, ultimaRodada, vidas, vidasMax, type Jogo, type JogoNovo } from "@/lib/motor";
+import { invalida, reinscricao, nomeRodada, passosRoleta, proxima, ultimaRodada, vidas, vidasMax, type Jogo, type JogoNovo } from "@/lib/motor";
 import Modal from "@/components/Modal";
 import Roleta from "@/components/Roleta";
 import CartaoJogo, { ondeJogo } from "./CartaoJogo";
@@ -53,6 +53,7 @@ export default function Visao({ inicial, papel }: { inicial: Dados; papel: Papel
   const doRod = jogos.filter((j) => j.rodada === r);
   const vd = useMemo(() => (vidasMax(c) > 1 ? vidas(c, equipes, jogos) : undefined), [c, equipes, jogos]);
   const prox = useMemo(() => proxima(c, equipes, jogos), [c, equipes, jogos]);
+  const reins = useMemo(() => reinscricao(c, equipes, jogos), [c, equipes, jogos]);
   const elim = c.formato !== "liga";
   const abas: [Aba, string][] = [["jogos", "Jogos"], ...(elim ? [["chave", "Chave"] as [Aba, string]] : []), ["agenda", "Agenda"], ["tabela", "Classificação"], ["equipes", "Equipes"], ...(podeEditar ? [["config", "Configurações"] as [Aba, string]] : [])];
   const campeao = "campeao" in prox ? prox.campeao : null;
@@ -138,7 +139,7 @@ export default function Visao({ inicial, papel }: { inicial: Dados; papel: Papel
         <>
           <h2 className="text-3xl">{equipes.length} equipes inscritas</h2>
           <div className="cartao mt-3 grid justify-items-start gap-3 p-6">
-            <p>{equipes.length < 2 ? "Cadastre as equipes para fazer o sorteio." : "Confira a lista de equipes. Depois do sorteio, ela fica travada."}</p>
+            <p>{equipes.length < 2 ? "Cadastre as equipes para fazer o sorteio." : "Confira a lista de equipes e use o + para adicionar mais."}</p>
             {podeEditar && (
               <div className="flex flex-wrap gap-2">
                 {equipes.length > 1 && <button className="btn btn-p" onClick={sortear}>{rotuloSortear}</button>}
@@ -162,6 +163,12 @@ export default function Visao({ inicial, papel }: { inicial: Dados; papel: Papel
           <div className="cartao mb-4 flex flex-wrap items-center justify-between gap-3">
             <span>{jogos.some((j) => j.fase === "e") ? "Rodada encerrada." : "Fase de grupos encerrada."} {vd ? `${Object.values(vd).filter((x) => x > 0).length} equipes seguem na disputa.` : ""}</span>
             <button className="btn btn-p" onClick={sortear}>{vd ? "Sortear próxima rodada" : "Gerar próxima fase"}</button>
+          </div>
+        )}
+        {podeEditar && reins && "nova" in prox && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-am/30 p-4">
+            <span className="font-semibold">Reinscrições abertas: {reins.ids.length} {reins.ids.length === 1 ? "equipe eliminada pode voltar" : "equipes eliminadas podem voltar"} na rodada {reins.rodada}. Marque quem pagou antes de sortear.</span>
+            <button className="btn" onClick={() => setAba("equipes")}>Ver equipes</button>
           </div>
         )}
         {"falta" in prox && podeLancar && <p className="mb-4 text-mut">{pend === 1 ? "Falta 1 resultado" : `Faltam ${pend} resultados`} para seguir à próxima {jogos.some((j) => j.fase === "e") ? "rodada" : "fase"}.</p>}

@@ -64,6 +64,8 @@ create table if not exists public.torneios (
   classif int not null default 2 check (classif between 1 and 8),
   volta boolean not null default false,
   terceiro boolean not null default false,
+  reinscricao boolean not null default false,
+  reinscricao_ate int not null default 2 check (reinscricao_ate between 1 and 20),
   modo_sorteio text not null default 'aleatorio' check (modo_sorteio in ('aleatorio','roleta')),
   pontos int[] not null default '{3,1,0}',
   ini date, fim date,
@@ -123,6 +125,7 @@ create table if not exists public.equipes (
   nome text not null check (length(nome) between 1 and 60),
   fora boolean not null default false,
   grupo int,
+  reentrada int,
   ordem int not null default 0,
   unique (torneio_id, nome)
 );

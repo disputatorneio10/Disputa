@@ -24,12 +24,27 @@ const par = (x: string, y: string) => [x, y].sort().join("|");
 /** vidas restantes: contam só jogos eliminatórios já decididos */
 export function vidas(c: Config, equipes: Equipe[], jogos: Jogo[]) {
   const o: Record<string, number> = {};
-  equipes.forEach((e) => (o[e.id] = e.fora ? 0 : vidasMax(c)));
+  const volta: Record<string, number> = {};
+  equipes.forEach((e) => {
+    o[e.id] = e.fora ? 0 : vidasMax(c);
+    volta[e.id] = e.reentrada ?? 0;
+  });
   for (const j of jogos) {
     const p = perdedor(j);
-    if (j.fase === "e" && j.chave !== "3" && j.b && p && o[p] > 0) o[p]--;
+    if (j.fase === "e" && j.chave !== "3" && j.b && p && o[p] > 0 && j.rodada >= volta[p]) o[p]--;
   }
   return o;
+}
+
+/** reinscrição: equipes eliminadas que ainda podem pagar e voltar na próxima rodada a sortear */
+export function reinscricao(c: Config, equipes: Equipe[], jogos: Jogo[]): { rodada: number; ids: string[] } | null {
+  if (!c.reinscricao || !jogos.length || c.formato === "mata" || c.formato === "liga" || c.formato === "grupos") return null;
+  const rodada = ultimaRodada(jogos) + 1;
+  if (rodada > (c.reinscricaoAte || 2)) return null;
+  if (jogos.some((j) => !feito(j))) return null;
+  const vd = vidas(c, equipes, jogos);
+  const ids = equipes.filter((e) => !e.fora && !e.reentrada && vd[e.id] <= 0).map((e) => e.id);
+  return ids.length ? { rodada, ids } : null;
 }
 
 export function stats(c: Config, equipes: Equipe[], jogos: Jogo[], fase?: "g" | "e") {
@@ -299,7 +314,7 @@ export function proxima(
   const vivos = at.filter((i) => vd[i] > 0);
   if (!vivos.length) return { erro: "Nenhuma equipe em condição de jogar." };
 
-  if (vidasMax(c) === 1) {
+  if (vidasMax(c) === 1 && c.formato !== "sorteio") {
     if (!js.length) return { nova: semear(embaralhar(at)).map(([a, b]) => mk(a, b)) };
     const ult = js.filter((j) => j.rodada === r - 1 && j.chave !== "3");
     const w = ult.map(vencedor).filter((i): i is string => !!i && vd[i] > 0);
@@ -341,7 +356,7 @@ export function nomeRodada(c: Config, jogos: Jogo[], r: number) {
   const js = jogos.filter((j) => j.rodada === r);
   if (!js.length || js[0].fase === "g") return "Rodada " + r;
   if (js.some((j) => j.chave === "F")) return jogos.some((j) => j.chave === "F" && j.rodada < r) ? "Final, jogo extra" : "Final";
-  if (vidasMax(c) === 1) {
+  if (vidasMax(c) === 1 && c.formato !== "sorteio") {
     const n = js.filter((j) => j.chave !== "3").length;
     return ({ 1: "Final", 2: "Semifinal", 4: "Quartas de final", 8: "Oitavas de final" } as Record<number, string>)[n] || "Rodada " + r;
   }
