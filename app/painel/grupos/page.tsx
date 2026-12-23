@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import Topo, { usuarioAtual } from "@/components/Topo";
+import Shell from "@/components/Shell";
+import { usuarioAtual } from "@/components/Topo";
 import { supabaseServidor } from "@/lib/supabase/server";
 import NovoGrupo from "@/components/grupo/NovoGrupo";
 
@@ -14,9 +15,8 @@ export default async function Grupos() {
   const { data: jg } = await sb.from("grupo_jogadores").select("grupo_id");
   const qtd = (id: string) => (jg ?? []).filter((x) => x.grupo_id === id).length;
   return (
-    <>
-      <Topo />
-      <main className="mx-auto max-w-3xl px-4 py-8">
+    <Shell>
+      <div className="max-w-3xl">
         <Link href="/painel" className="text-sm text-azt">← Meus torneios</Link>
         <h1 className="mt-2 text-4xl">Grupos</h1>
         <p className="text-mut">Um grupo é a turma que joga junto (ex.: Grita e Reza). Cadastre os jogadores uma vez e monte duplas ou trios a cada torneio interno.</p>
@@ -30,7 +30,7 @@ export default async function Grupos() {
             </Link>
           ))}
         </div>
-      </main>
-    </>
+      </div>
+    </Shell>
   );
 }
