@@ -2,7 +2,7 @@ import type { Jogo } from "./tipos";
 import { par, perdedor, vencedor } from "./index";
 
 /** de onde vem cada lado de um jogo da chave */
-export type Ref = { t: "time"; slot: number; lado: 0 | 1 } | { t: "venc" | "perd"; cod: string };
+type Ref = { t: "time"; slot: number; lado: 0 | 1 } | { t: "venc" | "perd"; cod: string };
 export interface No {
   cod: string;
   chave: "G" | "P";
@@ -63,7 +63,7 @@ export function planoDupla(S: number): { g: No[]; p: No[]; ultimo: string; final
   return { g: g.flat(), p: p.flat(), ultimo: p[p.length - 1][0].cod, final: g[m - 1][0].cod };
 }
 
-export interface Parte { id?: string; texto: string; folga?: boolean }
+interface Parte { id?: string; texto: string; folga?: boolean }
 export interface NoRes { no: No; a: Parte; b: Parte; jogo?: Jogo; w?: string | null; l?: string | null }
 
 /** preenche o desenho com as equipes e os resultados que já existem */

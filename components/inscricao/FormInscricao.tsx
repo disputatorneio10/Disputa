@@ -5,7 +5,7 @@ import Link from "next/link";
 import { supabaseNavegador } from "@/lib/supabase/client";
 import { dataBR } from "@/lib/util";
 
-export interface Minha { id: string; nome: string; integrantes: string | null; telefone: string | null; status: "pendente" | "enviado" | "confirmada" | "recusada"; comprovante: string | null; obs: string | null }
+interface Minha { id: string; nome: string; integrantes: string | null; telefone: string | null; status: "pendente" | "enviado" | "confirmada" | "recusada"; comprovante: string | null; obs: string | null }
 export interface Info {
   torneio_id: string; nome: string; formacao: string | null; local: string | null; ini: string | null; fim: string | null;
   abertas: boolean; vagas: number | null; ocupadas: number; valor: number; pix_chave: string | null; pix_titular: string | null; instrucoes: string | null; minha: Minha | null;
