@@ -19,6 +19,8 @@ export interface No {
 const NOME_WB: Record<number, string> = { 1: "F", 2: "S", 4: "Q", 8: "O" };
 
 /**
+ * Os perdedores que caem da chave de cima entram "cruzados" (o perdedor de Q1 enfrenta o vencedor de L4, e assim por diante)
+ * para evitar que quem acabou de se enfrentar jogue de novo logo em seguida.
  * Desenho fixo da eliminação dupla para S jogos na 1ª rodada (S = 2, 4, 8, 16, 32…):
  * chave dos vencedores (J, Q, S, F) e chave dos perdedores (L1, L2…), como numa chave de campeonato.
  */
@@ -53,7 +55,7 @@ export function planoDupla(S: number): { g: No[]; p: No[]; ultimo: string; final
     } else if (l % 2 === 0) {
       const a = p[l - 2];
       const w = g[l / 2];
-      for (let s = 0; s < a.length; s++) row.push({ cod: `L${++seq}`, chave: "P", col: l - 1, s, a: { t: "perd", cod: w[s].cod }, b: { t: "venc", cod: a[s].cod }, feed: [a[s].cod] });
+      for (let s = 0; s < a.length; s++) row.push({ cod: `L${++seq}`, chave: "P", col: l - 1, s, a: { t: "perd", cod: w[a.length - 1 - s].cod }, b: { t: "venc", cod: a[s].cod }, feed: [a[s].cod] });
     } else {
       const a = p[l - 2];
       for (let s = 0; s < a.length; s += 2) row.push({ cod: `L${++seq}`, chave: "P", col: l - 1, s: s / 2, a: { t: "venc", cod: a[s].cod }, b: { t: "venc", cod: a[s + 1].cod }, feed: [a[s].cod, a[s + 1].cod] });

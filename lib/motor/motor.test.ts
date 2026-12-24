@@ -267,4 +267,13 @@ describe("eliminação dupla com chave fixa", () => {
       nos.filter((x) => x.a.id && x.b.id).forEach((x) => expect(x.jogo).toBeTruthy());
     });
   }
+  it("os perdedores caem cruzados: ninguém repete o confronto na 2ª rodada da chave de baixo", () => {
+    for (let k = 0; k < 40; k++) {
+      const { jogos } = jogaTudo(fixa(), times(16));
+      const vistos = new Set<string>();
+      const lb2 = jogos.filter((j) => j.chave === "P" && j.rodada === 3);
+      for (const j of jogos.filter((x) => x.rodada <= 2 && x.b)) vistos.add([j.a, j.b!].sort().join("|"));
+      lb2.forEach((j) => expect(vistos.has([j.a, j.b!].sort().join("|"))).toBe(false));
+    }
+  });
 });

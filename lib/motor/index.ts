@@ -365,7 +365,7 @@ function chaveDupla(at: string[], js: Jogo[], mk: (a: string, b: string | null, 
       const a = L[l - 2];
       const w = W[l / 2];
       for (let s = 0; s < a.length; s++) {
-        const d = dec("P", a[s].w, w[s].l);
+        const d = dec("P", a[s].w, w[a.length - 1 - s].l);
         if (d) row.push(d);
       }
     } else {
