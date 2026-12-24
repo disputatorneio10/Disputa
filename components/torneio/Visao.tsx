@@ -12,6 +12,8 @@ import ModalJogo, { type Edicao } from "./ModalJogo";
 import Chave from "./Chave";
 import Classificacao from "./Classificacao";
 import Agenda from "./Agenda";
+import Propostas from "./Propostas";
+import { programar } from "@/lib/agenda";
 import Pagamentos from "./Pagamentos";
 import Regulamento from "./Regulamento";
 import Inscricoes from "./Inscricoes";
@@ -168,6 +170,7 @@ export default function Visao({ inicial, papel }: { inicial: Dados; papel: Papel
             <button className="btn btn-p" onClick={sortear}>{vd ? "Sortear próxima rodada" : "Gerar próxima fase"}</button>
           </div>
         )}
+        {podeLancar && <Propostas sb={sb} torneioId={t.id} jogos={jogos} equipes={equipes} aviso={aviso} recarregar={recarregar} />}
         {podeEditar && reins && "nova" in prox && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-am/30 p-4">
             <span className="font-semibold">Reinscrições abertas: {reins.ids.length} {reins.ids.length === 1 ? "equipe eliminada pode voltar" : "equipes eliminadas podem voltar"} na rodada {reins.rodada}. Marque quem pagou antes de sortear.</span>
@@ -185,7 +188,7 @@ export default function Visao({ inicial, papel }: { inicial: Dados; papel: Papel
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-3xl">{nomeRodada(c, jogos, r)}</h2>
           <div className="flex flex-wrap gap-2">
-            {podeEditar && <button className="btn" onClick={() => setAgendar(true)}>Datas e locais</button>}
+            {podeEditar && <button className="btn" onClick={() => setAgendar(true)}>Programar jogos</button>}
             <button className="btn" onClick={async () => { try { await navigator.clipboard.writeText(resumo(r)); aviso("Copiado. É só colar no WhatsApp."); } catch { aviso("O navegador não deixou copiar."); } }}>Copiar para WhatsApp</button>
           </div>
         </div>
@@ -229,7 +232,7 @@ export default function Visao({ inicial, papel }: { inicial: Dados; papel: Papel
       <main className="mx-auto max-w-6xl px-4 pb-24 pt-6">
         {aba === "jogos" && conteudoJogos()}
         {aba === "chave" && <Chave c={c} equipes={equipes} jogos={jogos} onJogo={podeLancar ? (j) => j.b && setJogo(j) : undefined} />}
-        {aba === "agenda" && <Agenda c={c} equipes={equipes} jogos={jogos} onJogo={podeLancar ? setJogo : undefined} />}
+        {aba === "agenda" && <Agenda c={c} t={t} equipes={equipes} jogos={jogos} onJogo={podeLancar ? setJogo : undefined} />}
         {aba === "tabela" && <Classificacao c={c} equipes={equipes} jogos={jogos} />}
         {aba === "equipes" && <Equipes ctx={ctx} />}
         {aba === "regulamento" && <Regulamento ctx={ctx} />}
@@ -277,48 +280,50 @@ export default function Visao({ inicial, papel }: { inicial: Dados; papel: Papel
       </Modal>
 
       <Modal aberto={agendar} onFechar={() => setAgendar(false)}>
-        {agendar && <Agendar jogos={doRod.filter((j) => j.b && !j.venc)} unidade={esp.local} t={t} onFechar={() => setAgendar(false)} onSalvar={async (patches) => { for (const [id, p] of patches) { const e = await atualizarJogo(sb, id, p); if (e) return aviso(e); } setAgendar(false); aviso("Datas e locais marcados."); await recarregar(); }} />}
+        {agendar && <Agendar jogos={doRod.filter((j) => j.b && !j.venc)} todos={jogos.filter((j) => j.b && !j.venc)} unidade={esp.local} t={t} onFechar={() => setAgendar(false)} onSalvar={async (patches) => { for (const [id, p] of patches) { const e = await atualizarJogo(sb, id, p); if (e) return aviso(e); } setAgendar(false); aviso("Jogos programados."); await recarregar(); }} />}
       </Modal>
     </>
   );
 }
 
-function Agendar({ jogos, unidade, t, onSalvar, onFechar }: { jogos: Jogo[]; unidade: string; t: { ini: string | null; local: string | null }; onSalvar: (p: [string, Partial<Jogo>][]) => void; onFechar: () => void }) {
+function Agendar({ jogos, todos, unidade, t, onSalvar, onFechar }: { jogos: Jogo[]; todos: Jogo[]; unidade: string; t: { ini: string | null; local: string | null }; onSalvar: (p: [string, Partial<Jogo>][]) => void; onFechar: () => void }) {
+  const [escopo, setEscopo] = useState<"rodada" | "todos">("rodada");
   const [d, setD] = useState(jogos[0]?.data || t.ini || "");
   const [h, setH] = useState(jogos[0]?.hora || "");
-  const [m, setM] = useState(60);
+  const [m, setM] = useState(40);
   const [q, setQ] = useState(1);
+  const [lim, setLim] = useState("");
   const [l, setL] = useState(jogos[0]?.local || t.local || "");
   const [erro, setErro] = useState("");
+  const alvo = escopo === "rodada" ? jogos : todos;
   function ok(e: React.FormEvent) {
     e.preventDefault();
-    if (!jogos.length) return setErro("Todos os jogos desta rodada já têm resultado.");
-    const patches: [string, Partial<Jogo>][] = jogos.map((j, k) => {
-      let hora = h || null;
-      let data = d || null;
-      if (h) {
-        const [a, b] = h.split(":").map(Number);
-        const mm = a * 60 + b + Math.floor(k / Math.max(1, q)) * m;
-        hora = `${String(Math.floor(mm / 60) % 24).padStart(2, "0")}:${String(mm % 60).padStart(2, "0")}`;
-        if (data && mm >= 1440) { const x = new Date(data + "T12:00:00"); x.setDate(x.getDate() + Math.floor(mm / 1440)); data = x.toISOString().slice(0, 10); }
-      }
-      return [j.id, { data, hora, local: l.trim() || null, quadra: q > 1 ? `${unidade} ${(k % q) + 1}` : j.quadra }];
-    });
-    onSalvar(patches);
+    if (!alvo.length) return setErro("Não há jogos sem resultado para marcar.");
+    if (!d || !h) return setErro("Escolha a data e a hora do primeiro jogo.");
+    const quadras = Array.from({ length: Math.max(1, q) }, (_, i) => `${unidade} ${i + 1}`);
+    const marcas = programar(alvo, { data: d, hora: h, duracao: m, quadras: q > 1 ? quadras : [], limite: lim || undefined });
+    onSalvar(marcas.map((x) => [x.id, { data: x.data, hora: x.hora, local: l.trim() || null, quadra: q > 1 ? x.quadra : null }]));
   }
   return (
     <form onSubmit={ok} className="grid gap-4">
-      <h2 className="text-3xl">Datas e locais</h2>
-      <p className="text-mut">Vale para os jogos sem resultado desta rodada. Depois dá para mudar um por um tocando no jogo.</p>
+      <h2 className="text-3xl">Programar jogos</h2>
+      <p className="text-mut">O sistema distribui os jogos por horário e {unidade.toLowerCase()}, sem pôr a mesma equipe em dois jogos ao mesmo tempo e dando um descanso quando dá. Depois dá para mudar um por um tocando no jogo.</p>
+      <label className="rotulo">Quais jogos
+        <select className="campo" value={escopo} onChange={(e) => setEscopo(e.target.value as "rodada" | "todos")}>
+          <option value="rodada">Só desta rodada ({jogos.length})</option>
+          <option value="todos">Todos os que ainda não têm resultado ({todos.length})</option>
+        </select>
+      </label>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-3">
-        <label className="rotulo">Data<input type="date" className="campo" value={d} onChange={(e) => setD(e.target.value)} /></label>
+        <label className="rotulo">Data do primeiro dia<input type="date" className="campo" value={d} onChange={(e) => setD(e.target.value)} /></label>
         <label className="rotulo">Hora do primeiro jogo<input type="time" className="campo" value={h} onChange={(e) => setH(e.target.value)} /></label>
-        <label className="rotulo">Minutos entre jogos<input type="number" min={0} max={600} className="campo" value={m} onChange={(e) => setM(Number(e.target.value))} /></label>
-        <label className="rotulo">{unidade}s ao mesmo tempo<input type="number" min={1} max={20} className="campo" value={q} onChange={(e) => setQ(Number(e.target.value))} /></label>
+        <label className="rotulo">Minutos por jogo (com intervalo)<input type="number" min={1} max={600} className="campo" value={m} onChange={(e) => setM(Number(e.target.value))} /></label>
+        <label className="rotulo">{unidade}s disponíveis<input type="number" min={1} max={20} className="campo" value={q} onChange={(e) => setQ(Number(e.target.value))} /></label>
+        <label className="rotulo">Hora de encerrar o dia (opcional)<input type="time" className="campo" value={lim} onChange={(e) => setLim(e.target.value)} /></label>
       </div>
       <label className="rotulo">Local<input className="campo" value={l} maxLength={80} onChange={(e) => setL(e.target.value)} /></label>
       {erro && <p role="alert" className="font-semibold text-co">{erro}</p>}
-      <div className="flex justify-end gap-2"><button type="button" className="btn" onClick={onFechar}>Cancelar</button><button className="btn btn-p">Marcar jogos</button></div>
+      <div className="flex justify-end gap-2"><button type="button" className="btn" onClick={onFechar}>Cancelar</button><button className="btn btn-p">Programar</button></div>
     </form>
   );
 }

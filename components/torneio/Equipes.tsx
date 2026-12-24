@@ -7,6 +7,7 @@ import { reinscricao, vidas, vidasMax } from "@/lib/motor";
 import { configDe, type EquipeDB } from "@/lib/dados";
 import MontarDuplas from "@/components/grupo/MontarDuplas";
 import type { Ctx } from "./tipos";
+import { siteUrl } from "@/lib/util";
 
 const linhas = (s: string) => [...new Map(s.split("\n").map((x) => x.trim().replace(/^\d+\s*[.)-]\s+/, "").slice(0, 60)).filter(Boolean).map((x) => [x.toLowerCase(), x])).values()];
 
@@ -92,6 +93,14 @@ export default function Equipes({ ctx }: { ctx: Ctx }) {
     await recarregar();
   }
 
+  async function linkCapitao(eq: EquipeDB) {
+    const { data, error } = await sb.rpc("capitao_link", { p_equipe: eq.id });
+    if (error || !data) return aviso(error?.message || "Não foi possível gerar o link.");
+    const url = `${siteUrl()}/capitao/${data}`;
+    try { await navigator.clipboard.writeText(url); aviso(`Link do capitão de ${eq.nome} copiado. Mande pelo WhatsApp.`); }
+    catch { window.prompt("Copie o link do capitão:", url); }
+  }
+
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -115,6 +124,7 @@ export default function Equipes({ ctx }: { ctx: Ctx }) {
                 <span className="flex items-center gap-2">
                   {e.reentrada ? <span className="tag">Reinscrita</span> : null}
                   {e.fora ? <span className="tag">Desistiu</span> : sorteado && (vd[e.id] ?? 0) <= 0 ? <span className="tag">Eliminada</span> : mx > 1 ? bolas(vd[e.id] ?? 0, mx) : null}
+                  {podeEditar && <button className="btn" onClick={() => linkCapitao(e)} aria-label={`Link do capitão de ${e.nome}`}>Link do capitão</button>}
                   {podeEditar && reins?.ids.includes(e.id) && <button className="btn btn-y" onClick={() => reinscrever(e)}>Reinscrever</button>}
                 </span>
                 {podeEditar && <button className="btn" onClick={() => { setErro(""); setEditando(e); }} aria-label={`Editar ${e.nome}`}>Editar</button>}
