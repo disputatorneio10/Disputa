@@ -559,3 +559,8 @@ create policy comp_ler on storage.objects for select to authenticated
   using (bucket_id = 'comprovantes' and ((storage.foldername(name))[2] = auth.uid()::text or public.pode_editar(((storage.foldername(name))[1])::uuid)));
 create policy comp_apagar on storage.objects for delete to authenticated
   using (bucket_id = 'comprovantes' and public.pode_editar(((storage.foldername(name))[1])::uuid));
+
+-- ============ MODALIDADES ============
+-- Bocha em modo fácil: limite de pontos e formação. Rode UMA vez. Não apaga dados.
+alter table public.torneios add column if not exists limite_pontos int check (limite_pontos is null or limite_pontos between 1 and 99);
+alter table public.torneios add column if not exists formacao text check (formacao is null or formacao in ('individual','dupla','trio','clube'));

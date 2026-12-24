@@ -248,7 +248,7 @@ export default function Visao({ inicial, papel }: { inicial: Dados; papel: Papel
       {msg && <div role="status" className="fixed bottom-4 left-1/2 z-50 w-max max-w-[calc(100vw-24px)] -translate-x-1/2 rounded-xl bg-nv px-4 py-2.5 font-semibold text-white shadow-lg">{msg}</div>}
 
       <Modal aberto={!!jogo} onFechar={() => setJogo(null)}>
-        {jogo && <ModalJogo key={jogo.id} jogo={jogo} equipes={equipes} esporte={t.esporte} podeEditar={podeEditar} modelo={c.partidas} regra={c.regraConfronto} onCancelar={() => setJogo(null)} onSalvar={(e) => salvarJogo(jogo, e)} onLimpar={() => { const j = jogo; salvarJogo(j, { sa: null, sb: null, venc: null, wo: false, vivo: false, data: j.data, hora: j.hora, local: j.local, quadra: j.quadra, obs: j.obs, partidas: null }); }} />}
+        {jogo && <ModalJogo key={jogo.id} jogo={jogo} equipes={equipes} esporte={t.esporte} podeEditar={podeEditar} modelo={c.partidas} regra={c.regraConfronto} limite={t.limite_pontos} onCancelar={() => setJogo(null)} onSalvar={(e) => salvarJogo(jogo, e)} onLimpar={() => { const j = jogo; salvarJogo(j, { sa: null, sb: null, venc: null, wo: false, vivo: false, data: j.data, hora: j.hora, local: j.local, quadra: j.quadra, obs: j.obs, partidas: null }); }} />}
       </Modal>
 
       <Modal aberto={!!roleta} onFechar={() => setRoleta(null)}>

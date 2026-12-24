@@ -95,3 +95,108 @@ describe("outros formatos", () => {
     expect("erro" in proxima(cfg({ formato: "grupos", grupos: 4, classif: 2 }), times(5), [])).toBe(true);
   });
 });
+
+describe("reinscrição e equipes que entram depois", () => {
+  const jogaRodada = (c: Config, eq: Equipe[], jogos: Jogo[], venceA = true) => {
+    const p = proxima(c, eq, jogos, () => "x" + jogos.length + Math.random());
+    if (!("nova" in p)) throw new Error("sem rodada");
+    for (const j of p.nova as JogoNovo[]) {
+      if (j.b) { j.venc = venceA ? "a" : "b"; j.sa = venceA ? 1 : 0; j.sb = venceA ? 0 : 1; }
+      jogos.push(j);
+    }
+    return p.nova as JogoNovo[];
+  };
+
+  it("só abre a reinscrição na rodada permitida e devolve todas as vidas", async () => {
+    const { reinscricao, vidas } = await import("./index");
+    const c = cfg({ formato: "sorteio", vidas: 1, reinscricao: true, reinscricaoAte: 2 });
+    const eq = times(8);
+    const jogos: Jogo[] = [];
+    expect(reinscricao(c, eq, jogos)).toBeNull(); // antes do sorteio ninguém caiu
+    const r1 = jogaRodada(c, eq, jogos);
+    const aberta = reinscricao(c, eq, jogos)!;
+    expect(aberta.rodada).toBe(2);
+    expect(aberta.ids.sort()).toEqual(r1.map((j) => j.b as string).sort());
+    // uma equipe paga e volta
+    const volta = aberta.ids[0];
+    eq.find((e) => e.id === volta)!.reentrada = 2;
+    expect(vidas(c, eq, jogos)[volta]).toBe(1);
+    const r2 = jogaRodada(c, eq, jogos);
+    expect(r2.flatMap((j) => [j.a, j.b]).includes(volta)).toBe(true);
+    // 5 equipes vivas na rodada 2 (4 que ganharam + a reinscrita), então uma folga
+    expect(r2.filter((j) => !j.b)).toHaveLength(1);
+    // depois da rodada 2 a janela fecha
+    expect(reinscricao(c, eq, jogos)).toBeNull();
+  });
+
+  it("derrota antes da reinscrição não conta, a de depois conta", async () => {
+    const { vidas } = await import("./index");
+    const c = cfg({ formato: "sorteio", vidas: 1, reinscricao: true });
+    const eq = times(4);
+    const jogos: Jogo[] = [];
+    const r1 = jogaRodada(c, eq, jogos);
+    const perdeu = r1[0].b as string;
+    expect(vidas(c, eq, jogos)[perdeu]).toBe(0);
+    eq.find((e) => e.id === perdeu)!.reentrada = 2;
+    expect(vidas(c, eq, jogos)[perdeu]).toBe(1);
+  });
+
+  it("equipe adicionada com o torneio em andamento joga a próxima rodada (suíço)", () => {
+    const c = cfg();
+    const eq = times(8);
+    const jogos: Jogo[] = [];
+    jogaRodada(c, eq, jogos);
+    eq.push({ id: "nova", nome: "Nova", fora: false, grupo: null });
+    const r2 = jogaRodada(c, eq, jogos);
+    expect(r2.flatMap((j) => [j.a, j.b]).filter(Boolean)).toContain("nova");
+    expect(new Set(r2.flatMap((j) => [j.a, j.b]).filter(Boolean)).size).toBe(8 + 1 - (r2.some((j) => !j.b) ? 0 : 0));
+  });
+});
+
+describe("sorteio a cada rodada com 1 vida", () => {
+  for (const n of [2, 3, 5, 8, 9, 16]) {
+    it(`termina com campeão (${n} equipes)`, () => {
+      for (let k = 0; k < 20; k++) {
+        const eq = times(n);
+        const { campeao } = jogaTudo(cfg({ formato: "sorteio", vidas: 1 }), eq);
+        expect(eq.some((e) => e.id === campeao)).toBe(true);
+      }
+    });
+  }
+});
+
+describe("bocha: confronto entre clubes e critérios de desempate", () => {
+  it("soma os pontos das partidas internas e decide o vencedor", async () => {
+    const { confronto } = await import("./index");
+    const ps = [{ n: "Individual", a: 12, b: 5 }, { n: "Dupla 1", a: 8, b: 12 }, { n: "Dupla 2", a: 9, b: 12 }, { n: "Trio", a: 12, b: 10 }];
+    const r = confronto(ps, "pontos");
+    expect([r.sa, r.sb, r.pa, r.pb, r.venc]).toEqual([41, 39, 2, 2, "a"]);
+    // pela regra de partidas vencidas, 2 a 2 desempata pela soma dos pontos
+    expect(confronto(ps, "partidas").venc).toBe("a");
+    const ps2 = [{ n: "I", a: 12, b: 0 }, { n: "D1", a: 0, b: 1 }, { n: "D2", a: 0, b: 1 }];
+    expect(confronto(ps2, "pontos").venc).toBe("a");
+    expect(confronto(ps2, "partidas").venc).toBe("b");
+    expect(confronto([{ n: "I", a: null, b: null }]).lancadas).toBe(0);
+  });
+
+  it("a ordem dos critérios muda a classificação e o confronto direto desempata", async () => {
+    const { tabela, ordenador } = await import("./index");
+    const eq = times(3).map((e, i) => ({ ...e, nome: "T" + i }));
+    const j = (n: number, a: string, b: string, sa: number, sb: number): Jogo => ({
+      id: "g" + n, n, rodada: 1, fase: "g", chave: "", grupo: 0, a, b, sa, sb, venc: sa > sb ? "a" : "b", wo: false, vivo: false,
+      data: null, hora: null, local: null, quadra: null, obs: null,
+      partidas: [{ n: "I", a: sa > sb ? 1 : 0, b: sa > sb ? 0 : 1 }],
+    });
+    // ciclo: e0 vence e1 (12x0), e1 vence e2 (12x11), e2 vence e0 (12x10); todos com 1 vitória
+    const jg = [j(1, "e0", "e1", 12, 0), j(2, "e1", "e2", 12, 11), j(3, "e2", "e0", 12, 10)];
+    expect(tabela(cfg({ formato: "liga", criterios: ["pts", "saldo"] }), eq, jg)[0].id).toBe("e0"); // saldo +10
+    expect(tabela(cfg({ formato: "liga", criterios: ["pts", "gp"] }), eq, jg)[0].id).toBe("e2"); // total marcado 23
+    const pv = tabela(cfg({ formato: "liga" }), eq, jg);
+    expect(pv.every((l) => l.pv === 1 && l.pc === 1)).toBe(true);
+    // confronto direto: e0 venceu e1, então e0 fica à frente quando empatam
+    const ord = ordenador(cfg({ formato: "liga", criterios: ["pts", "direto"] }), jg);
+    const st = Object.fromEntries(tabela(cfg({ formato: "liga" }), eq, jg).map((l) => [l.id, l]));
+    expect(ord(st.e0, st.e1)).toBeLessThan(0);
+    expect(ord(st.e1, st.e0)).toBeGreaterThan(0);
+  });
+});

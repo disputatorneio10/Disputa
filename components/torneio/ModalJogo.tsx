@@ -20,8 +20,8 @@ export interface Edicao {
 }
 
 export default function ModalJogo({
-  jogo: j, equipes, esporte, podeEditar, modelo, regra, onSalvar, onLimpar, onCancelar,
-}: { jogo: Jogo; equipes: Equipe[]; esporte: string; podeEditar: boolean; modelo?: string[]; regra?: "pontos" | "partidas"; onSalvar: (e: Edicao) => string | void | Promise<string | void>; onLimpar: () => void; onCancelar: () => void }) {
+  jogo: j, equipes, esporte, podeEditar, modelo, regra, limite, onSalvar, onLimpar, onCancelar,
+}: { jogo: Jogo; equipes: Equipe[]; esporte: string; podeEditar: boolean; modelo?: string[]; regra?: "pontos" | "partidas"; limite?: number | null; onSalvar: (e: Edicao) => string | void | Promise<string | void>; onLimpar: () => void; onCancelar: () => void }) {
   const esp = ESPORTES[esporte] ?? ESPORTES.outro;
   const [sa, setSa] = useState(j.sa?.toString() ?? "");
   const [sb, setSb] = useState(j.sb?.toString() ?? "");
@@ -54,18 +54,20 @@ export default function ModalJogo({
     set(v);
     if (sit === "m") setSit("f");
   };
-  const passo = (set: (v: string) => void, atual: string, d: number) => muda(set, String(Math.max(0, (Number(atual) || 0) + d)));
+  const passo = (set: (v: string) => void, atual: string, d: number) => muda(set, String(Math.min(limite ?? 999, Math.max(0, (Number(atual) || 0) + d))));
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
     let a = num(sa);
     let b = num(sb);
     if (Number.isNaN(a) || Number.isNaN(b)) return setErro("O placar aceita só números.");
+    if (limite && !porPartidas && ((a ?? 0) > limite || (b ?? 0) > limite)) return setErro(`O jogo vai até ${limite} pontos: nenhum lado pode passar disso.`);
     let partidas: Partida[] | null = null;
     let porSumula: Jogo["venc"] = null;
     if (porPartidas) {
       partidas = lerPartidas(ps);
       if (partidas.some((p) => Number.isNaN(p.a) || Number.isNaN(p.b))) return setErro("Os pontos das partidas aceitam só números.");
+      if (limite && partidas.some((p) => (p.a ?? 0) > limite || (p.b ?? 0) > limite)) return setErro(`Cada partida vai até ${limite} pontos: nenhum lado pode passar disso.`);
       const r = confronto(partidas, regra);
       if (!r.lancadas) partidas = null;
       else { a = r.sa; b = r.sb; porSumula = r.venc; }
@@ -102,6 +104,7 @@ export default function ModalJogo({
   return (
     <form onSubmit={salvar} className="grid gap-4">
       <h2 className="text-3xl">Jogo {j.n}</h2>
+      {limite ? <p className="-mt-2 text-sm font-semibold text-mut">{porPartidas ? "Cada partida" : "Jogo"} até {limite} pontos.</p> : null}
       <div className="grid grid-cols-2 gap-3 rounded-xl bg-nv p-4 text-white">{lado("a", sa, setSa)}{lado("b", sb, setSb)}</div>
       {porPartidas && (
         <fieldset className="grid gap-2 rounded-xl border-[1.5px] border-lin p-3">

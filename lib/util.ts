@@ -13,6 +13,20 @@ export const ESPORTES: Record<string, { nome: string; unidade: string; local: st
   outro: { nome: "Outro", unidade: "pontos", local: "Quadra", pontos: [3, 1, 0], empate: true },
 };
 
+/** cartões do painel de modalidades: ao escolher, o formulário já vem com o que costuma ser usado */
+export const MODALIDADES: { k: string; icone: string; desc: string; formato: Formato }[] = [
+  { k: "bocha", icone: "🎯", desc: "Individual, dupla, trio ou clube contra clube", formato: "gp" },
+  { k: "truco", icone: "🃏", desc: "Duplas e trios, sorteio a cada rodada", formato: "sorteio" },
+  { k: "futsal", icone: "🥅", desc: "Grupos e mata-mata, placar em gols", formato: "grupos" },
+  { k: "futebol", icone: "⚽", desc: "Campeonato de campo", formato: "grupos" },
+  { k: "society", icone: "🏟️", desc: "Futebol society", formato: "grupos" },
+  { k: "volei", icone: "🏐", desc: "Placar em sets", formato: "grupos" },
+  { k: "basquete", icone: "🏀", desc: "Mata-mata em quadra", formato: "mata" },
+  { k: "sinuca", icone: "🎱", desc: "Mata-mata por mesa", formato: "mata" },
+  { k: "bolao", icone: "🎳", desc: "Pontos corridos", formato: "liga" },
+  { k: "outro", icone: "🏆", desc: "Qualquer outro esporte ou jogo", formato: "suico" },
+];
+
 export const FORMATOS: Record<Formato, { nome: string; desc: string }> = {
   suico: { nome: "Duas vidas, suíço", desc: "Sem chave fixa: a cada rodada jogam entre si as equipes com o mesmo número de vidas. Sobrou uma? Fica com o chapéu e conta como vitória." },
   sorteio: { nome: "Duas vidas por sorteio", desc: "A cada rodada todos os que ainda têm vida entram no mesmo sorteio. Perdeu duas, está fora." },

@@ -17,7 +17,7 @@ export default function Config({ ctx }: { ctx: Ctx }) {
   const t = dados.torneio;
   const sorteado = dados.jogos.length > 0;
   const router = useRouter();
-  const [f, setF] = useState({ nome: t.nome, esporte: t.esporte, esporte_outro: t.esporte_outro ?? "", ini: t.ini ?? "", fim: t.fim ?? "", local: t.local ?? "", obs: t.obs ?? "", formato: t.formato, vidas: t.vidas, grupos: t.grupos, classif: t.classif, volta: t.volta, terceiro: t.terceiro, reinscricao: t.reinscricao, reinscricao_ate: t.reinscricao_ate || 2, partidas: t.partidas ?? [], regra_confronto: t.regra_confronto ?? "pontos", criterios: (t.criterios ?? []) as Criterio[], modo_sorteio: t.modo_sorteio, pontos: [t.pontos[0] ?? 3, t.pontos[1] ?? 1, t.pontos[2] ?? 0] });
+  const [f, setF] = useState({ nome: t.nome, esporte: t.esporte, esporte_outro: t.esporte_outro ?? "", ini: t.ini ?? "", fim: t.fim ?? "", local: t.local ?? "", obs: t.obs ?? "", formato: t.formato, vidas: t.vidas, grupos: t.grupos, classif: t.classif, volta: t.volta, terceiro: t.terceiro, reinscricao: t.reinscricao, reinscricao_ate: t.reinscricao_ate || 2, partidas: t.partidas ?? [], regra_confronto: t.regra_confronto ?? "pontos", criterios: (t.criterios ?? []) as Criterio[], limite_pontos: t.limite_pontos ?? 0, formacao: t.formacao ?? "", modo_sorteio: t.modo_sorteio, pontos: [t.pontos[0] ?? 3, t.pontos[1] ?? 1, t.pontos[2] ?? 0] });
   const [erro, setErro] = useState("");
   const [membros, setMembros] = useState<Membro[]>([]);
   const [convites, setConvites] = useState<Conv[]>([]);
@@ -42,7 +42,7 @@ export default function Config({ ctx }: { ctx: Ctx }) {
     e.preventDefault();
     if (!f.nome.trim()) return setErro("Dê um nome ao torneio.");
     if (f.ini && f.fim && f.fim < f.ini) return setErro("A data final é antes do início.");
-    const patch: Record<string, unknown> = { nome: f.nome.trim(), esporte: f.esporte, esporte_outro: f.esporte_outro.trim() || null, ini: f.ini || null, fim: f.fim || null, local: f.local.trim() || null, obs: f.obs.trim() || null, modo_sorteio: f.modo_sorteio, reinscricao: f.reinscricao, reinscricao_ate: f.reinscricao_ate, partidas: f.partidas, regra_confronto: f.regra_confronto, criterios: f.criterios.length ? f.criterios : ["pts", "v", "saldo", "gp"], pontos: f.pontos.map((x) => Math.max(0, Number(x) || 0)) };
+    const patch: Record<string, unknown> = { nome: f.nome.trim(), esporte: f.esporte, esporte_outro: f.esporte_outro.trim() || null, ini: f.ini || null, fim: f.fim || null, local: f.local.trim() || null, obs: f.obs.trim() || null, modo_sorteio: f.modo_sorteio, reinscricao: f.reinscricao, reinscricao_ate: f.reinscricao_ate, partidas: f.partidas, regra_confronto: f.regra_confronto, limite_pontos: Number(f.limite_pontos) > 0 ? Math.min(99, Number(f.limite_pontos)) : null, formacao: f.formacao || null, criterios: f.criterios.length ? f.criterios : ["pts", "v", "saldo", "gp"], pontos: f.pontos.map((x) => Math.max(0, Number(x) || 0)) };
     if (!sorteado) Object.assign(patch, { formato: f.formato, vidas: f.vidas, grupos: f.grupos, classif: f.classif, volta: f.volta, terceiro: f.terceiro });
     const r = await atualizarTorneio(sb, t.id, patch);
     if (r) return setErro(r);
@@ -118,6 +118,20 @@ export default function Config({ ctx }: { ctx: Ctx }) {
           {(f.formato === "liga" || f.formato === "grupos") && <label className="flex min-h-11 items-center gap-2.5 font-semibold"><input type="checkbox" className="h-5 w-5 accent-az" checked={f.volta} onChange={(e) => set("volta", e.target.checked)} />Jogos de ida e volta</label>}
           {(f.formato === "mata" || f.formato === "grupos") && <label className="flex min-h-11 items-center gap-2.5 font-semibold"><input type="checkbox" className="h-5 w-5 accent-az" checked={f.terceiro} onChange={(e) => set("terceiro", e.target.checked)} />Disputa de 3º lugar</label>}
         </fieldset>
+        {f.esporte === "bocha" && (
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
+            <label className="rotulo">Quem joga
+              <select className="campo" value={f.formacao} onChange={(e) => set("formacao", e.target.value)}>
+                <option value="">Não informado</option><option value="individual">Individual</option><option value="dupla">Duplas</option><option value="trio">Trios</option><option value="clube">Clube contra clube</option>
+              </select>
+            </label>
+            <label className="rotulo">Até quantos pontos
+              <select className="campo" value={String(f.limite_pontos)} onChange={(e) => set("limite_pontos", Number(e.target.value))}>
+                <option value="0">Sem limite</option><option value="12">12</option><option value="15">15</option>{![0, 12, 15].includes(Number(f.limite_pontos)) && <option value={String(f.limite_pontos)}>{f.limite_pontos}</option>}
+              </select>
+            </label>
+          </div>
+        )}
         <ModeloConfronto partidas={f.partidas} regra={f.regra_confronto} onChange={(p, r) => setF((x) => ({ ...x, partidas: p, regra_confronto: r }))} />
         {(f.formato === "liga" || f.formato === "grupos") && <Criterios valor={f.criterios} onChange={(c) => set("criterios", c)} />}
         {["sorteio", "suico", "gp"].includes(f.formato) && (
