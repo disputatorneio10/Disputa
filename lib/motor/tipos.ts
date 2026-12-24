@@ -42,6 +42,8 @@ export interface Equipe {
   grupo: number | null;
   /** rodada em que voltou ao torneio por reinscrição; derrotas anteriores deixam de contar */
   reentrada?: number | null;
+  /** endereço da imagem do brasão (opcional) */
+  brasao?: string | null;
 }
 
 export interface Jogo {

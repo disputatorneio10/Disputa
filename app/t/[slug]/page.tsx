@@ -5,6 +5,7 @@ import Topo, { usuarioAtual } from "@/components/Topo";
 import Visao, { type Papel } from "@/components/torneio/Visao";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { carregarDados } from "@/lib/dados";
+import InstalarApp from "@/components/InstalarApp";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
@@ -40,6 +41,7 @@ export default async function PaginaTorneio({ params }: { params: Promise<{ slug
       )}
       <Visao inicial={dados} papel={papel} />
       <p className="no-print mx-auto max-w-6xl px-4 pb-8 text-sm text-mut"><Link href={`/t/${slug}/imprimir`} className="underline">Versão para imprimir</Link></p>
+      <div className="mx-auto max-w-6xl px-4 pb-8"><InstalarApp /></div>
     </>
   );
 }

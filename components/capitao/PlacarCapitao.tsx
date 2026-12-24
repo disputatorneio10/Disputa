@@ -11,6 +11,12 @@ type J = {
 };
 export type InfoCapitao = { torneio: { nome: string; slug: string; esporte: string }; equipe: { id: string; nome: string }; jogos: J[] };
 
+type Pendente = { token: string; jogo: string; nos: number; eles: number };
+const FILA = "disputa-placares-pendentes";
+const lerFila = (): Pendente[] => { try { return JSON.parse(localStorage.getItem(FILA) || "[]"); } catch { return []; } };
+const gravarFila = (f: Pendente[]) => { try { localStorage.setItem(FILA, JSON.stringify(f)); } catch { /* sem espaço: segue sem guardar */ } };
+const semRede = (m: string) => !navigator.onLine || /fetch|network|load failed/i.test(m);
+
 const nos = (j: J, x: { sa: number | null; sb: number | null }) => (j.sou === "a" ? x.sa : x.sb);
 const eles = (j: J, x: { sa: number | null; sb: number | null }) => (j.sou === "a" ? x.sb : x.sa);
 
@@ -25,6 +31,10 @@ function Lancar({ token, j, equipe, unidade, depois }: { token: string; j: J; eq
     setEnv(true); setErro("");
     const { data, error } = await supabaseNavegador().rpc("capitao_lancar", { p_token: token, p_jogo: j.id, p_nos: Number(a), p_eles: Number(b) });
     setEnv(false);
+    if (error && semRede(error.message)) {
+      gravarFila([...lerFila().filter((p) => !(p.token === token && p.jogo === j.id)), { token, jogo: j.id, nos: Number(a), eles: Number(b) }]);
+      return depois("Sem internet: o placar ficou guardado neste aparelho e vai ser enviado quando o sinal voltar. Não feche esta página.");
+    }
     if (error) return setErro(error.message);
     depois(data === "confirmado" ? "Placar confirmado pelos dois times!" : data === "diverge" ? "Os placares dos dois times não batem. O organizador vai conferir." : "Placar enviado. Falta o outro time confirmar ou o organizador conferir.");
   }
@@ -48,9 +58,23 @@ export default function PlacarCapitao({ token, inicial }: { token: string; inici
     if (data) setInfo(data as InfoCapitao);
   }, [token]);
   useEffect(() => {
+    const enviarFila = async () => {
+      const fila = lerFila().filter((p) => p.token === token);
+      if (!fila.length || !navigator.onLine) return;
+      const resto = lerFila().filter((p) => p.token !== token);
+      for (const p of fila) {
+        const { error } = await supabaseNavegador().rpc("capitao_lancar", { p_token: p.token, p_jogo: p.jogo, p_nos: p.nos, p_eles: p.eles });
+        if (error && semRede(error.message)) resto.push(p);
+      }
+      gravarFila(resto);
+      if (resto.length < fila.length + lerFila().length) setMsg("O sinal voltou: os placares guardados foram enviados.");
+      await recarregar();
+    };
+    enviarFila();
+    window.addEventListener("online", enviarFila);
     const i = setInterval(() => { if (!document.hidden) recarregar(); }, 10000);
-    return () => clearInterval(i);
-  }, [recarregar]);
+    return () => { clearInterval(i); window.removeEventListener("online", enviarFila); };
+  }, [recarregar, token]);
 
   const unidade = (ESPORTES[info.torneio.esporte] ?? ESPORTES.outro).unidade;
   const pend = info.jogos.filter((j) => !j.venc);

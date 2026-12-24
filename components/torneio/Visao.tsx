@@ -20,6 +20,7 @@ import Regulamento from "./Regulamento";
 import Inscricoes from "./Inscricoes";
 import Equipes from "./Equipes";
 import Config from "./Config";
+import { compartilharImagem, imagemRodada } from "@/lib/imagem";
 import type { Ctx } from "./tipos";
 
 export type Papel = "dono" | "organizador" | "admin" | "mesario" | "publico";
@@ -136,6 +137,23 @@ export default function Visao({ inicial, papel }: { inicial: Dados; papel: Papel
     jogos.filter((j) => j.rodada === n).map((j) => (j.b ? (j.venc ? `${nomeEquipe(equipes, j.a)} ${j.sa ?? (j.venc === "a" ? "V" : "")} x ${j.sb ?? (j.venc === "b" ? "V" : "")} ${nomeEquipe(equipes, j.b)}${j.wo ? " (W.O.)" : ""}` : `${nomeEquipe(equipes, j.a)} x ${nomeEquipe(equipes, j.b)}\n${ondeJogo(j)}`) : `${c.formato === "suico" ? "Chapéu" : "Folga"}: ${nomeEquipe(equipes, j.a)}`)).join("\n\n") +
     `\n\n${siteUrl()}/t/${t.slug}`;
 
+  async function gerarImagem(n: number) {
+    const js = jogos.filter((j) => j.rodada === n && j.b);
+    if (!js.length) return aviso("Esta rodada não tem jogos para a imagem.");
+    const dia = (d: string | null) => (d ? new Date(d + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" }).replace(".", "") : "");
+    const lin = js.map((j) => ({
+      hora: [dia(j.data), j.hora].filter(Boolean).join(" ") || `Jogo ${j.n}`,
+      a: nomeEquipe(equipes, j.a), b: nomeEquipe(equipes, j.b),
+      placar: j.venc ? `${j.sa ?? (j.venc === "a" ? "V" : "")} x ${j.sb ?? (j.venc === "b" ? "V" : "")}` : "x",
+      onde: j.quadra || j.local || "",
+      brasaoA: equipes.find((e) => e.id === j.a)?.brasao, brasaoB: equipes.find((e) => e.id === j.b)?.brasao,
+    }));
+    const blob = await imagemRodada(t.nome, nomeRodada(c, jogos, n), lin, `${siteUrl().replace(/^https?:\/\//, "")}/t/${t.slug}`);
+    if (!blob) return aviso("Não foi possível criar a imagem neste aparelho.");
+    const r = await compartilharImagem(blob, `${t.slug}-rodada-${n}.png`);
+    if (r === "baixada") aviso("Imagem baixada. É só postar.");
+  }
+
   const rodadaSemResultado = doRod.length > 0 && doRod.every((j) => !j.venc && !j.vivo);
   const podeRefazer = podeEditar && r === u && rodadaSemResultado && (doRod[0]?.fase === "e" || false);
   const rotuloSortear = c.formato === "liga" ? "Gerar tabela de jogos" : c.formato === "grupos" ? "Sortear grupos" : "Sortear primeira rodada";
@@ -192,6 +210,7 @@ export default function Visao({ inicial, papel }: { inicial: Dados; papel: Papel
           <div className="flex flex-wrap gap-2">
             {podeEditar && <button className="btn" onClick={() => setAgendar(true)}>Programar jogos</button>}
             <button className="btn" onClick={async () => { try { await navigator.clipboard.writeText(resumo(r)); aviso("Copiado. É só colar no WhatsApp."); } catch { aviso("O navegador não deixou copiar."); } }}>Copiar para WhatsApp</button>
+            <button className="btn" onClick={() => gerarImagem(r)}>Imagem para compartilhar</button>
           </div>
         </div>
         <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))] gap-2.5">
