@@ -3,6 +3,7 @@ import type { Config, Equipe, Jogo } from "@/lib/motor";
 import { campeaoEliminatorio, nomeRodada, vidas, vidasMax } from "@/lib/motor";
 import { nomeEquipe } from "@/lib/dados";
 import CartaoJogo from "./CartaoJogo";
+import ChaveDuplaFixa from "./ChaveDuplaFixa";
 
 /** vitórias e derrotas de cada equipe antes da rodada `r` (o chapéu conta como vitória) */
 function campanha(jogos: Jogo[], r: number) {
@@ -162,6 +163,7 @@ function ChaveDupla({ c, equipes, jogos, onJogo }: { c: Config; equipes: Equipe[
 
 export default function Chave({ c, equipes, jogos, onJogo }: { c: Config; equipes: Equipe[]; jogos: Jogo[]; onJogo?: (j: Jogo) => void }) {
   const js = jogos.filter((j) => j.fase === "e");
+  if (c.formato === "gp" && c.chaveFixa && !c.reinscricao && (js.length || equipes.filter((e) => !e.fora).length >= 3)) return <ChaveDuplaFixa c={c} equipes={equipes} jogos={jogos} onJogo={onJogo} />;
   if (!js.length) return <Vazio c={c} />;
   if (c.formato === "gp") return <ChaveDupla c={c} equipes={equipes} jogos={jogos} onJogo={onJogo} />;
   if (c.formato === "suico" || c.formato === "sorteio") return <ChaveSuica c={c} equipes={equipes} jogos={jogos} onJogo={onJogo} />;

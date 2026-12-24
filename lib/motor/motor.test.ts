@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { resolverDupla } from "./plano";
 import { proxima, ranking, tabela, type Config, type Equipe, type Jogo, type JogoNovo } from "./index";
 
 const cfg = (f: Partial<Config> = {}): Config => ({ formato: "suico", vidas: 2, grupos: 2, classif: 2, volta: false, terceiro: false, pontos: [3, 1, 0], ...f });
@@ -253,4 +254,17 @@ describe("eliminação dupla com chave fixa", () => {
   it("sem a opção, continua sorteando a cada rodada", () => {
     expect(jogaTudo(cfg({ formato: "gp" }), times(8)).campeao).toBeTruthy();
   });
+  for (const n of [4, 8, 11, 16, 32]) {
+    it(`o desenho da chave bate com os jogos gerados (${n} equipes)`, () => {
+      const eq = times(n);
+      const { jogos } = jogaTudo(fixa(), eq);
+      const S = jogos.filter((j) => j.rodada === 1 && j.chave === "G").length;
+      const { nos } = resolverDupla(S, jogos, (id) => id);
+      const reais = jogos.filter((j) => j.b && j.chave !== "F");
+      const casados = nos.filter((x) => x.jogo && x.jogo.b);
+      expect(casados).toHaveLength(reais.length);
+      // todo jogo com as duas equipes conhecidas aparece no desenho
+      nos.filter((x) => x.a.id && x.b.id).forEach((x) => expect(x.jogo).toBeTruthy());
+    });
+  }
 });

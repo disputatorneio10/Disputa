@@ -16,11 +16,11 @@ export const embaralhar = <T,>(a: T[]): T[] => {
 const ordenar = (jogos: Jogo[]) => [...jogos].sort((x, y) => x.n - y.n);
 export const vidasMax = (c: Config) =>
   c.formato === "sorteio" ? c.vidas || 2 : c.formato === "gp" || c.formato === "suico" ? 2 : 1;
-const perdedor = (j: Jogo) => (j.venc === "a" ? j.b : j.venc === "b" ? j.a : null);
-const vencedor = (j: Jogo) => (!j.b ? j.a : j.venc === "a" ? j.a : j.venc === "b" ? j.b : null);
+export const perdedor = (j: Jogo) => (j.venc === "a" ? j.b : j.venc === "b" ? j.a : null);
+export const vencedor = (j: Jogo) => (!j.b ? j.a : j.venc === "a" ? j.a : j.venc === "b" ? j.b : null);
 const feito = (j: Jogo) => !j.b || !!j.venc;
 export const ultimaRodada = (jogos: Jogo[]) => jogos.reduce((m, j) => Math.max(m, j.rodada), 0);
-const par = (x: string, y: string) => [x, y].sort().join("|");
+export const par = (x: string, y: string) => [x, y].sort().join("|");
 
 /** vidas restantes: contam só jogos eliminatórios já decididos */
 export function vidas(c: Config, equipes: Equipe[], jogos: Jogo[]) {
@@ -365,7 +365,7 @@ function chaveDupla(at: string[], js: Jogo[], mk: (a: string, b: string | null, 
       const a = L[l - 2];
       const w = W[l / 2];
       for (let s = 0; s < a.length; s++) {
-        const d = dec("P", a[s].w, w[a.length - 1 - s].l);
+        const d = dec("P", a[s].w, w[s].l);
         if (d) row.push(d);
       }
     } else {
