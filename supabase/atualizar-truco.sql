@@ -745,3 +745,22 @@ revoke execute on function public.truco_val(text), public.truco_envido_pts(text[
   public.truco_somar(uuid,text,int,text), public.truco_flor_resolver(uuid) from public, anon, authenticated;
 revoke execute on function public.truco_envido(uuid,text), public.truco_envido_responder(uuid,text), public.truco_falar(uuid,text) from public, anon;
 grant execute on function public.truco_envido(uuid,text), public.truco_envido_responder(uuid,text), public.truco_falar(uuid,text) to authenticated;
+
+-- Botão "Flor!"
+create or replace function public.truco_flor(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare p public.truco_partidas; s int; o text[];
+begin
+  select * into p from public.truco_partidas where id = p_id for update;
+  if not found then raise exception 'Partida não encontrada'; end if;
+  select seat into s from public.truco_assentos where partida_id = p_id and user_id = auth.uid();
+  if s is null then raise exception 'Você não está nesta partida'; end if;
+  if p.status <> 'jogando' then raise exception 'A partida não está em andamento'; end if;
+  if p.variante <> 'gaucho' then raise exception 'Flor só existe no truco gaúcho'; end if;
+  if jsonb_array_length(p.vazas) > 0 or p.envido_usado then raise exception 'A flor só vale na primeira rodada'; end if;
+  select cartas_orig into o from public.truco_maos where partida_id = p_id and seat = s;
+  if o is null or not public.truco_tem_flor(o) then raise exception 'Você não tem flor'; end if;
+  perform public.truco_flor_resolver(p_id);
+end $$;
+revoke execute on function public.truco_flor(uuid) from public, anon;
+grant execute on function public.truco_flor(uuid) to authenticated;

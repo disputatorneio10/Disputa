@@ -141,6 +141,7 @@ export default function MesaTruco({ id }: { id: string }) {
   const primeiraRodada = g && p.status === "jogando" && p.vazas.length === 0 && !p.envido_usado && p.valor === 1;
   const vezDeCantar = (p.turno === meuSeat && p.pendente_valor == null) || (p.pendente_valor != null && p.pendente_time !== meuTime);
   const podeCantarEnvido = primeiraRodada && !envidoAberto && meuSeat >= 0 && vezDeCantar;
+  const podeFlor = g && p.status === "jogando" && p.vazas.length === 0 && !p.envido_usado && meuSeat >= 0 && temFlor(orig);
   const meusPontos = orig.length === 3 ? pontosEnvido(orig) : null;
   const eventoAtual = p.evento && p.evento_mao === p.mao_num ? p.evento : null;
   const cantarEnvido = (tipo: string) => agir(() => sb.rpc("truco_envido", { p_id: p.id, p_tipo: tipo }));
@@ -200,6 +201,11 @@ export default function MesaTruco({ id }: { id: string }) {
               {respondoEnvido ? `${time(p.envido_time === "A" ? 0 : 1)} cantou ` : "Você cantou "}{cadeia.map((x) => NOME_ENV[x]).join(" + ")}!
               {aguardoEnvido && " Aguardando resposta…"}
             </p>
+          )}
+          {podeFlor && (
+            <div className="flex justify-center">
+              <button className="btn btn-y" disabled={ocupado} onClick={() => agir(() => sb.rpc("truco_flor", { p_id: p.id }))}>Flor! ({20 + orig.reduce((t, c) => t + valEnv(c), 0)})</button>
+            </div>
           )}
           {respondoEnvido && (
             <div className="flex flex-wrap justify-center gap-2">
