@@ -14,6 +14,7 @@ export interface TorneioDB {
   classif: number;
   volta: boolean;
   terceiro: boolean;
+  chave_fixa: boolean;
   reinscricao: boolean;
   reinscricao_ate: number;
   partidas: string[] | null;
@@ -70,6 +71,7 @@ export const configDe = (t: TorneioDB): Config => ({
   classif: t.classif,
   volta: t.volta,
   terceiro: t.terceiro,
+  chaveFixa: !!t.chave_fixa,
   reinscricao: !!t.reinscricao,
   reinscricaoAte: t.reinscricao_ate || 2,
   partidas: t.partidas ?? [],

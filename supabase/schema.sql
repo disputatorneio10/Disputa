@@ -707,3 +707,8 @@ end $function$
 
 revoke execute on function public.inscricao_info(text), public.inscrever(text,text,text,text), public.inscricao_comprovante(uuid,text), public.inscricao_cancelar(uuid), public.inscricao_decidir(uuid,text,text) from public, anon;
 grant execute on function public.inscricao_info(text), public.inscrever(text,text,text,text), public.inscricao_comprovante(uuid,text), public.inscricao_cancelar(uuid), public.inscricao_decidir(uuid,text,text) to authenticated;
+
+-- ELIMINAÇÃO DUPLA COM CHAVE FIXA (só a 1ª rodada é sorteada)
+-- Torneios que já existem continuam como estavam (false); os novos nascem com true.
+alter table public.torneios add column if not exists chave_fixa boolean not null default false;
+alter table public.torneios alter column chave_fixa set default true;

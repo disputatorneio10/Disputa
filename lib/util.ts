@@ -30,7 +30,7 @@ export const MODALIDADES: { k: string; icone: string; desc: string; formato: For
 export const FORMATOS: Record<Formato, { nome: string; desc: string }> = {
   suico: { nome: "Duas vidas, suíço", desc: "Sem chave fixa: a cada rodada jogam entre si as equipes com o mesmo número de vidas. Sobrou uma? Fica com o chapéu e conta como vitória." },
   sorteio: { nome: "Duas vidas por sorteio", desc: "A cada rodada todos os que ainda têm vida entram no mesmo sorteio. Perdeu duas, está fora." },
-  gp: { nome: "Eliminação dupla", desc: "Chave dos vencedores e chave dos perdedores: quem perde uma vez cai para a chave dos perdedores, na segunda derrota está fora. Os dois lados se encontram na finalíssima, com jogo extra se for preciso." },
+  gp: { nome: "Eliminação dupla", desc: "Chave dos vencedores e chave dos perdedores, com a chave já montada (só a 1ª rodada é sorteada): quem perde uma vez cai para a chave dos perdedores, na segunda derrota está fora. Os dois lados se encontram na finalíssima, com jogo extra se for preciso." },
   mata: { nome: "Mata-mata", desc: "Perdeu, está fora." },
   liga: { nome: "Pontos corridos", desc: "Todos jogam contra todos." },
   grupos: { nome: "Grupos e mata-mata", desc: "Fase de grupos e os melhores seguem para o mata-mata." },

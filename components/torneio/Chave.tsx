@@ -150,6 +150,7 @@ function ChaveDupla({ c, equipes, jogos, onJogo }: { c: Config; equipes: Equipe[
       <section className="rounded-xl bg-pn p-4 text-[15px]">
         <b className="titulo text-lg">Regras</b>
         <ul className="mt-1 grid gap-1 pl-5 [list-style:disc]">
+          {c.chaveFixa && <li>A chave é montada no sorteio da 1ª rodada. Depois cada vencedor segue o caminho marcado: vencedor de um jogo contra o vencedor do jogo vizinho.</li>}
           <li>1ª derrota: a equipe cai para a chave dos perdedores.</li>
           <li>2ª derrota: a equipe está eliminada.</li>
           <li>Se quem veio da chave dos perdedores vencer a finalíssima, há um jogo extra, pois a outra equipe ainda tinha só uma derrota.</li>

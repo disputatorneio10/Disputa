@@ -200,3 +200,57 @@ describe("bocha: confronto entre clubes e critérios de desempate", () => {
     expect(ord(st.e1, st.e0)).toBeGreaterThan(0);
   });
 });
+
+describe("eliminação dupla com chave fixa", () => {
+  const fixa = (extra: Partial<Config> = {}) => cfg({ formato: "gp", chaveFixa: true, ...extra });
+  for (const n of [3, 4, 5, 6, 7, 8, 9, 11, 12, 16, 17, 24, 31, 32, 33]) {
+    it(`termina com campeão, 2 derrotas eliminam e o total de jogos fecha (${n} equipes)`, () => {
+      for (let k = 0; k < 20; k++) {
+        const eq = times(n);
+        const { jogos, campeao } = jogaTudo(fixa(), eq);
+        const reais = jogos.filter((j) => j.b);
+        const derrotas: Record<string, number> = {};
+        for (const j of reais) {
+          const p = j.venc === "a" ? j.b! : j.a;
+          derrotas[p] = (derrotas[p] ?? 0) + 1;
+        }
+        expect(derrotas[campeao] ?? 0).toBeLessThanOrEqual(1);
+        eq.filter((e) => e.id !== campeao).forEach((e) => expect(derrotas[e.id]).toBe(2));
+        expect([2 * n - 2, 2 * n - 1]).toContain(reais.length);
+        expect(jogos.filter((j) => j.rodada === 1).every((j) => j.chave === "G")).toBe(true);
+      }
+    });
+  }
+  it("16 equipes: 8 jogos na 1ª rodada e quem vence enfrenta o vencedor do jogo vizinho", () => {
+    const eq = times(16);
+    const jogos: Jogo[] = [];
+    let id = 0;
+    const joga = () => {
+      const p = proxima(fixa(), eq, jogos, () => "j" + ++id);
+      if (!("nova" in p)) throw new Error("sem nova rodada");
+      for (const j of p.nova as JogoNovo[]) {
+        if (j.b) { j.venc = "a"; j.sa = 12; j.sb = 5; }
+        jogos.push(j);
+      }
+      return p.nova as JogoNovo[];
+    };
+    const r1 = joga();
+    expect(r1).toHaveLength(8);
+    const r2 = joga();
+    const g2 = r2.filter((j) => j.chave === "G");
+    expect(g2).toHaveLength(4);
+    g2.forEach((j, i) => {
+      expect(j.a).toBe(r1[2 * i].a);
+      expect(j.b).toBe(r1[2 * i + 1].a);
+    });
+    const p2 = r2.filter((j) => j.chave === "P");
+    expect(p2).toHaveLength(4);
+    p2.forEach((j, i) => {
+      expect(j.a).toBe(r1[2 * i].b);
+      expect(j.b).toBe(r1[2 * i + 1].b);
+    });
+  });
+  it("sem a opção, continua sorteando a cada rodada", () => {
+    expect(jogaTudo(cfg({ formato: "gp" }), times(8)).campeao).toBeTruthy();
+  });
+});

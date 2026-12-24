@@ -13,6 +13,8 @@ export interface Config {
   terceiro: boolean;
   pontos: [number, number, number];
   /** quem perde pode pagar a reinscrição e voltar */
+  /** eliminação dupla: só a 1ª rodada é sorteada, o resto da chave já está definido */
+  chaveFixa?: boolean;
   reinscricao?: boolean;
   /** última rodada em que a equipe eliminada ainda pode voltar (padrão 2) */
   reinscricaoAte?: number;

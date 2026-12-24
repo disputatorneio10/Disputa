@@ -25,10 +25,12 @@ export function gerarRegulamento(t: TorneioDB): string {
   const f = FORMATOS[c.formato];
   const detalhe: string[] = [`Formato: ${f.nome}. ${f.desc}`];
   if (c.formato === "sorteio") detalhe.push(`Cada equipe tem ${c.vidas || 2} vida(s). A cada rodada, todas as equipes com vida entram no mesmo sorteio.`);
+  if (c.formato === "gp") detalhe.push(c.chaveFixa ? "A chave é sorteada na primeira rodada e o restante já segue montado: o vencedor de cada jogo enfrenta o vencedor do jogo vizinho, e os perdedores caem para a chave dos perdedores." : "A cada rodada, os confrontos são sorteados entre as equipes na mesma situação.");
   if (c.formato === "grupos") detalhe.push(`${c.grupos} grupos; avançam ${c.classif} equipe(s) de cada grupo para o mata-mata.`);
   if (c.formato === "liga" && c.volta) detalhe.push("Turno e returno: todos jogam contra todos duas vezes.");
   if (c.terceiro && ["mata", "grupos"].includes(c.formato)) detalhe.push("Haverá disputa de terceiro lugar.");
-  detalhe.push(t.modo_sorteio === "roleta" ? "Os confrontos são definidos por sorteio na roleta, ao vivo." : "Os confrontos são definidos por sorteio aleatório do sistema.");
+  const so = c.formato === "gp" && c.chaveFixa ? "Os confrontos da primeira rodada são definidos por sorteio" : "Os confrontos são definidos por sorteio";
+  detalhe.push(t.modo_sorteio === "roleta" ? `${so} na roleta, ao vivo.` : `${so} aleatório do sistema.`);
   if (c.reinscricao) detalhe.push(`Há reinscrição: a equipe eliminada pode pagar e voltar até a rodada ${c.reinscricaoAte ?? 2}, com todas as vidas.`);
   sec("Do formato de disputa", detalhe);
 

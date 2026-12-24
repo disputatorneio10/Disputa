@@ -297,6 +297,92 @@ export function campeaoEliminatorio(c: Config, equipes: Equipe[], jogos: Jogo[])
   return q.length === 1 ? q[0].id : null;
 }
 
+/**
+ * Eliminação dupla com chave fixa: só a 1ª rodada é sorteada (com folgas se o número não for potência de 2).
+ * Depois disso cada vencedor segue o caminho já marcado: vencedor de A×B contra vencedor de C×D, e os
+ * perdedores caem para a chave de baixo seguindo o mesmo desenho. Devolve null se a chave não for reconhecida.
+ */
+function chaveDupla(at: string[], js: Jogo[], mk: (a: string, b: string | null, x?: Partial<JogoNovo>) => JogoNovo): JogoNovo[] | null {
+  if (!js.length) {
+    const ids = embaralhar(at);
+    const P = 2 ** Math.ceil(Math.log2(ids.length));
+    const S = P / 2;
+    const bits = Math.log2(S);
+    const rev = (i: number) => {
+      let r = 0;
+      for (let b = 0; b < bits; b++) if (i & (1 << b)) r |= 1 << (bits - 1 - b);
+      return r;
+    };
+    const folgas = new Set(Array.from({ length: S }, (_, i) => rev(i)).slice(0, P - ids.length));
+    let f = 0;
+    let p = P - ids.length;
+    const out: JogoNovo[] = [];
+    for (let s = 0; s < S; s++) {
+      if (folgas.has(s)) out.push(mk(ids[f++], null, { chave: "G" }));
+      else {
+        const a = ids[p++];
+        out.push(mk(a, ids[p++], { chave: "G" }));
+      }
+    }
+    return out;
+  }
+  const r1 = ordenar(js).filter((j) => j.rodada === 1 && j.chave === "G");
+  const S = r1.length;
+  if (S < 2 || (S & (S - 1)) !== 0) return null;
+  const m = Math.log2(S) + 1;
+  type R = { w: string | null; l: string | null };
+  const criar: JogoNovo[] = [];
+  const dec = (ch: Chave, x: string | null, y: string | null): R | undefined => {
+    if (!x && !y) return { w: null, l: null };
+    if (!x || !y) return { w: x || y, l: null };
+    const g = js.find((j) => j.chave === ch && !!j.b && par(j.a, j.b) === par(x, y));
+    if (!g) {
+      criar.push(mk(x, y, { chave: ch }));
+      return undefined;
+    }
+    return { w: vencedor(g), l: perdedor(g) };
+  };
+  const W: R[][] = [r1.map((j) => ({ w: vencedor(j), l: perdedor(j) }))];
+  const L: R[][] = [];
+  for (let g = 2; g <= 2 * m - 1; g++) {
+    if (g <= m) {
+      const prev = W[g - 2];
+      const row: R[] = [];
+      for (let s = 0; s < prev.length; s += 2) {
+        const d = dec("G", prev[s].w, prev[s + 1].w);
+        if (d) row.push(d);
+      }
+      W.push(row);
+    }
+    const l = g - 1;
+    const row: R[] = [];
+    if (l === 1) {
+      for (let s = 0; s < W[0].length; s += 2) {
+        const d = dec("P", W[0][s].l, W[0][s + 1].l);
+        if (d) row.push(d);
+      }
+    } else if (l % 2 === 0) {
+      const a = L[l - 2];
+      const w = W[l / 2];
+      for (let s = 0; s < a.length; s++) {
+        const d = dec("P", a[s].w, w[a.length - 1 - s].l);
+        if (d) row.push(d);
+      }
+    } else {
+      const a = L[l - 2];
+      for (let s = 0; s < a.length; s += 2) {
+        const d = dec("P", a[s].w, a[s + 1].w);
+        if (d) row.push(d);
+      }
+    }
+    L.push(row);
+    if (criar.length) return criar;
+  }
+  const wc = W[m - 1]?.[0]?.w;
+  const lc = L[2 * m - 3]?.[0]?.w;
+  return wc && lc ? [mk(wc, lc, { chave: "F" })] : null;
+}
+
 /** O que dá para fazer agora: erro, falta resultado, campeão ou nova rodada */
 export function proxima(
   c: Config,
@@ -392,6 +478,10 @@ export function proxima(
   const st = stats(c, equipes, js, "e");
   if (vivos.length === 2) return { nova: [mk(vivos[0], vivos[1], { chave: "F" })] };
   if (c.formato === "gp") {
+    if (c.chaveFixa && !c.reinscricao && at.length >= 3) {
+      const fixa = chaveDupla(at, js, mk);
+      if (fixa) return { nova: fixa };
+    }
     const G = vivos.filter((i) => vd[i] === 2);
     const P = vivos.filter((i) => vd[i] === 1);
     const o: JogoNovo[] = [];

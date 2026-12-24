@@ -17,7 +17,7 @@ export default function Config({ ctx }: { ctx: Ctx }) {
   const t = dados.torneio;
   const sorteado = dados.jogos.length > 0;
   const router = useRouter();
-  const [f, setF] = useState({ nome: t.nome, esporte: t.esporte, esporte_outro: t.esporte_outro ?? "", ini: t.ini ?? "", fim: t.fim ?? "", local: t.local ?? "", obs: t.obs ?? "", formato: t.formato, vidas: t.vidas, grupos: t.grupos, classif: t.classif, volta: t.volta, terceiro: t.terceiro, reinscricao: t.reinscricao, reinscricao_ate: t.reinscricao_ate || 2, partidas: t.partidas ?? [], regra_confronto: t.regra_confronto ?? "pontos", criterios: (t.criterios ?? []) as Criterio[], limite_pontos: t.limite_pontos ?? 0, wo_minutos: t.wo_minutos ?? -1, formacao: t.formacao ?? "", modo_sorteio: t.modo_sorteio, pontos: [t.pontos[0] ?? 3, t.pontos[1] ?? 1, t.pontos[2] ?? 0] });
+  const [f, setF] = useState({ nome: t.nome, esporte: t.esporte, esporte_outro: t.esporte_outro ?? "", ini: t.ini ?? "", fim: t.fim ?? "", local: t.local ?? "", obs: t.obs ?? "", formato: t.formato, vidas: t.vidas, grupos: t.grupos, classif: t.classif, volta: t.volta, terceiro: t.terceiro, reinscricao: t.reinscricao, chave_fixa: t.chave_fixa, reinscricao_ate: t.reinscricao_ate || 2, partidas: t.partidas ?? [], regra_confronto: t.regra_confronto ?? "pontos", criterios: (t.criterios ?? []) as Criterio[], limite_pontos: t.limite_pontos ?? 0, wo_minutos: t.wo_minutos ?? -1, formacao: t.formacao ?? "", modo_sorteio: t.modo_sorteio, pontos: [t.pontos[0] ?? 3, t.pontos[1] ?? 1, t.pontos[2] ?? 0] });
   const [erro, setErro] = useState("");
   const [membros, setMembros] = useState<Membro[]>([]);
   const [convites, setConvites] = useState<Conv[]>([]);
@@ -43,7 +43,7 @@ export default function Config({ ctx }: { ctx: Ctx }) {
     if (!f.nome.trim()) return setErro("Dê um nome ao torneio.");
     if (f.ini && f.fim && f.fim < f.ini) return setErro("A data final é antes do início.");
     const patch: Record<string, unknown> = { nome: f.nome.trim(), esporte: f.esporte, esporte_outro: f.esporte_outro.trim() || null, ini: f.ini || null, fim: f.fim || null, local: f.local.trim() || null, obs: f.obs.trim() || null, modo_sorteio: f.modo_sorteio, reinscricao: f.reinscricao, reinscricao_ate: f.reinscricao_ate, partidas: f.partidas, regra_confronto: f.regra_confronto, wo_minutos: Number(f.wo_minutos) >= 0 ? Number(f.wo_minutos) : null, limite_pontos: Number(f.limite_pontos) > 0 ? Math.min(99, Number(f.limite_pontos)) : null, formacao: f.formacao || null, criterios: f.criterios.length ? f.criterios : ["pts", "v", "saldo", "gp"], pontos: f.pontos.map((x) => Math.max(0, Number(x) || 0)) };
-    if (!sorteado) Object.assign(patch, { formato: f.formato, vidas: f.vidas, grupos: f.grupos, classif: f.classif, volta: f.volta, terceiro: f.terceiro });
+    if (!sorteado) Object.assign(patch, { formato: f.formato, vidas: f.vidas, grupos: f.grupos, classif: f.classif, volta: f.volta, terceiro: f.terceiro, chave_fixa: f.chave_fixa });
     const r = await atualizarTorneio(sb, t.id, patch);
     if (r) return setErro(r);
     setErro("");
@@ -107,6 +107,15 @@ export default function Config({ ctx }: { ctx: Ctx }) {
               <span className="font-semibold">{v.nome}<br /><small className="font-normal text-mut">{v.desc}</small></span>
             </label>
           ))}
+          {f.formato === "gp" && (
+            <label className="rotulo">Como monta a chave
+              <select className="campo" value={f.chave_fixa ? "1" : "0"} disabled={sorteado} onChange={(e) => set("chave_fixa", e.target.value === "1")}>
+                <option value="1">Chave fixa: sorteia só os primeiros jogos e o resto já fica montado</option>
+                <option value="0">Sorteio a cada rodada entre quem está na mesma situação</option>
+              </select>
+              <small>Na chave fixa, o vencedor do jogo A×B enfrenta o vencedor de C×D, e os perdedores seguem o mesmo desenho. Não vale junto com reinscrição.</small>
+            </label>
+          )}
           {f.formato === "suico" && <p className="text-sm text-mut">Funciona com qualquer número de equipes. Para chaves redondas, o ideal é 8, 16 ou 32. Com número ímpar, uma equipe por rodada fica com o chapéu, e nunca a mesma duas vezes.</p>}
           <div className="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3">
             {f.formato === "sorteio" && <label className="rotulo">Vidas por equipe<select className="campo" value={f.vidas} onChange={(e) => set("vidas", Number(e.target.value))}>{[1, 2, 3].map((n) => <option key={n} value={n}>{n} {n === 1 ? "vida" : "vidas"}</option>)}</select></label>}
