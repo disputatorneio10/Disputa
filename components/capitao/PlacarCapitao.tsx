@@ -6,7 +6,7 @@ import { ESPORTES } from "@/lib/util";
 
 type J = {
   id: string; n: number; rodada: number; data: string | null; hora: string | null; local: string | null; quadra: string | null;
-  sou: "a" | "b"; adv: string; sa: number | null; sb: number | null; venc: "a" | "b" | "e" | null; wo: boolean;
+  sou: "a" | "b"; adv: string; checkin: boolean; sa: number | null; sb: number | null; venc: "a" | "b" | "e" | null; wo: boolean;
   minha: { sa: number; sb: number } | null; diverge: boolean; lancavel: boolean;
 };
 export type InfoCapitao = { torneio: { nome: string; slug: string; esporte: string }; equipe: { id: string; nome: string }; jogos: J[] };
@@ -56,6 +56,11 @@ export default function PlacarCapitao({ token, inicial }: { token: string; inici
   const pend = info.jogos.filter((j) => !j.venc);
   const feitos = info.jogos.filter((j) => j.venc);
   const eq = info.equipe.nome;
+  async function checkin(id: string) {
+    const { error } = await supabaseNavegador().rpc("capitao_checkin", { p_token: token, p_jogo: id });
+    setMsg(error ? error.message : "Presença confirmada! O organizador já sabe que vocês chegaram.");
+    await recarregar();
+  }
   return (
     <div className="grid gap-4">
       <div>
@@ -70,6 +75,9 @@ export default function PlacarCapitao({ token, inicial }: { token: string; inici
         <section key={j.id} className="cartao grid gap-1">
           <p className="text-sm text-mut">Jogo {j.n}, {quando(j)}</p>
           <p className="text-xl font-bold [overflow-wrap:anywhere]">{eq} x {j.adv}</p>
+          {j.checkin
+            ? <p className="text-sm font-semibold text-ok">Check-in feito: o organizador sabe que vocês chegaram.</p>
+            : <button type="button" className="btn btn-y" onClick={() => checkin(j.id)}>Chegamos! Fazer check-in</button>}
           {!j.lancavel
             ? <p className="text-sm text-mut">Este confronto é lançado pelo organizador.</p>
             : (

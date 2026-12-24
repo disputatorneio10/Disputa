@@ -64,6 +64,9 @@ export interface Jogo {
   local: string | null;
   quadra: string | null;
   obs: string | null;
+  /** presença confirmada (check-in) de cada lado */
+  checkin_a?: boolean;
+  checkin_b?: boolean;
   /** súmula do confronto: resultado de cada partida interna */
   partidas?: Partida[] | null;
 }

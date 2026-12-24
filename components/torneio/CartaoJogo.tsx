@@ -57,6 +57,11 @@ export default function CartaoJogo({
         </ul>
       )}
       {!mini && <div className="mt-1.5 text-sm text-mut">{ondeJogo(j)}</div>}
+      {!mini && !j.venc && (j.checkin_a || j.checkin_b) && (
+        <div className="mt-1 text-sm font-semibold text-ok">
+          {j.checkin_a && j.checkin_b ? "Os dois times já chegaram" : `Já chegou: ${nomeEquipe(equipes, j.checkin_a ? j.a : j.b)}`}
+        </div>
+      )}
       {!mini && j.obs && <div className="text-sm text-mut">{j.obs}</div>}
     </Raiz>
   );

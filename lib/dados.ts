@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Config, Equipe, Formato, Jogo } from "@/lib/motor";
+import type { Evento } from "@/lib/sumula";
 
 export interface TorneioDB {
   id: string;
@@ -62,6 +63,7 @@ export interface Dados {
   jogos: Jogo[];
   jogadores: JogadorDB[];
   patrocinadores: Patrocinador[];
+  eventos: Evento[];
 }
 
 export const configDe = (t: TorneioDB): Config => ({
@@ -86,11 +88,12 @@ export async function carregarDados(sb: SupabaseClient, chave: Chave): Promise<D
   const q = sb.from("torneios").select("*");
   const { data: t } = await ("id" in chave ? q.eq("id", chave.id) : q.eq("slug", chave.slug)).maybeSingle();
   if (!t) return null;
-  const [eq, jg, jd, pt] = await Promise.all([
+  const [eq, jg, jd, pt, ev] = await Promise.all([
     sb.from("equipes").select("*").eq("torneio_id", t.id).order("ordem").order("nome"),
     sb.from("jogos").select("*").eq("torneio_id", t.id).order("n"),
     sb.from("jogadores").select("id,equipe_id,nome,numero,funcao").eq("torneio_id", t.id).order("numero"),
     sb.from("patrocinadores").select("*").eq("torneio_id", t.id).order("ordem"),
+    sb.from("eventos_jogo").select("id,jogo_id,equipe_id,jogador_id,nome,tipo,minuto").eq("torneio_id", t.id).order("criado"),
   ]);
   return {
     torneio: t as TorneioDB,
@@ -98,6 +101,7 @@ export async function carregarDados(sb: SupabaseClient, chave: Chave): Promise<D
     jogos: (jg.data ?? []) as Jogo[],
     jogadores: (jd.data ?? []) as JogadorDB[],
     patrocinadores: (pt.data ?? []) as Patrocinador[],
+    eventos: (ev.data ?? []) as Evento[],
   };
 }
 

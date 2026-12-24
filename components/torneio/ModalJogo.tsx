@@ -4,6 +4,7 @@ import { confronto, type Jogo, type Partida } from "@/lib/motor";
 import { ESPORTES } from "@/lib/util";
 import { nomeEquipe } from "@/lib/dados";
 import type { Equipe } from "@/lib/motor";
+import { quemFez, type Evento, type JogadorRef } from "@/lib/sumula";
 
 export interface Edicao {
   sa: number | null;
@@ -20,8 +21,8 @@ export interface Edicao {
 }
 
 export default function ModalJogo({
-  jogo: j, equipes, esporte, podeEditar, modelo, regra, limite, onSalvar, onLimpar, onCancelar,
-}: { jogo: Jogo; equipes: Equipe[]; esporte: string; podeEditar: boolean; modelo?: string[]; regra?: "pontos" | "partidas"; limite?: number | null; onSalvar: (e: Edicao) => string | void | Promise<string | void>; onLimpar: () => void; onCancelar: () => void }) {
+  jogo: j, equipes, esporte, podeEditar, modelo, regra, limite, sumula, onPresenca, onSalvar, onLimpar, onCancelar,
+}: { jogo: Jogo; equipes: Equipe[]; esporte: string; podeEditar: boolean; modelo?: string[]; regra?: "pontos" | "partidas"; limite?: number | null; sumula?: { eventos: Evento[]; jogadores: JogadorRef[]; onAdd: (e: Omit<Evento, "id" | "jogo_id">) => Promise<string | void>; onRemover: (id: string) => Promise<void> }; onPresenca?: (lado: "a" | "b", presente: boolean) => void; onSalvar: (e: Edicao) => string | void | Promise<string | void>; onLimpar: () => void; onCancelar: () => void }) {
   const esp = ESPORTES[esporte] ?? ESPORTES.outro;
   const [sa, setSa] = useState(j.sa?.toString() ?? "");
   const [sb, setSb] = useState(j.sb?.toString() ?? "");
@@ -34,6 +35,8 @@ export default function ModalJogo({
   const [quadra, setQuadra] = useState(j.quadra ?? "");
   const [obs, setObs] = useState(j.obs ?? "");
   const [erro, setErro] = useState("");
+  const [pa, setPa] = useState(!!j.checkin_a);
+  const [pb, setPb] = useState(!!j.checkin_b);
   const emp = j.fase === "g" && esp.empate;
   // confronto entre clubes: várias partidas internas somam o resultado geral
   const nomes = j.partidas?.length ? j.partidas.map((p) => p.n) : modelo ?? [];
@@ -134,6 +137,22 @@ export default function ModalJogo({
           </select>
         </label>
       </div>
+      {sumula && j.b && !porPartidas && <Sumula jogo={j} equipes={equipes} {...sumula} />}
+      {onPresenca && !j.venc && (
+        <fieldset className="grid gap-1 rounded-xl border-[1.5px] border-lin p-3">
+          <legend className="px-1 font-semibold">Presença (check-in)</legend>
+          {(["a", "b"] as const).map((k) => {
+            const v = k === "a" ? pa : pb;
+            return (
+              <label key={k} className="flex min-h-11 items-center gap-2.5">
+                <input type="checkbox" className="h-5 w-5 accent-az" checked={v} onChange={(e) => { (k === "a" ? setPa : setPb)(e.target.checked); onPresenca(k, e.target.checked); }} />
+                {nomeEquipe(equipes, j[k])} chegou
+              </label>
+            );
+          })}
+          {pa !== pb && <small className="text-mut">Só {nomeEquipe(equipes, pa ? j.a : j.b)} chegou. Se a outra equipe não aparecer a tempo, marque W.O. abaixo e escolha {nomeEquipe(equipes, pa ? j.a : j.b)} como vencedor.</small>}
+        </fieldset>
+      )}
       <label className="flex min-h-11 items-center gap-2.5 font-semibold">
         <input type="checkbox" className="h-5 w-5 accent-az" checked={wo} onChange={(e) => { setWo(e.target.checked); if (e.target.checked) setSit("f"); }} />
         Vitória por W.O. (a outra equipe não compareceu)
@@ -155,5 +174,50 @@ export default function ModalJogo({
         <div className="flex gap-2"><button type="button" className="btn" onClick={onCancelar}>Cancelar</button><button className="btn btn-p">Salvar</button></div>
       </div>
     </form>
+  );
+}
+
+function Sumula({ jogo: j, equipes, eventos, jogadores, onAdd, onRemover }: { jogo: Jogo; equipes: Equipe[] } & NonNullable<Parameters<typeof ModalJogo>[0]["sumula"]>) {
+  const [lado, setLado] = useState<"a" | "b">("a");
+  const [tipo, setTipo] = useState<Evento["tipo"]>("gol");
+  const [quem, setQuem] = useState("");
+  const [nome, setNome] = useState("");
+  const [min, setMin] = useState("");
+  const [erro, setErro] = useState("");
+  const equipeId = (lado === "a" ? j.a : j.b) as string;
+  const doTime = jogadores.filter((x) => x.equipe_id === equipeId);
+  const digitar = !quem || doTime.length === 0;
+  const icone = { gol: "⚽", amarelo: "🟨", vermelho: "🟥" };
+  async function add() {
+    if (digitar && !nome.trim()) return setErro("Escolha o jogador ou digite o nome.");
+    const m = min.trim() === "" ? null : Number(min);
+    if (m != null && (!Number.isInteger(m) || m < 0 || m > 200)) return setErro("O minuto vai de 0 a 200.");
+    setErro("");
+    const r = await onAdd({ equipe_id: equipeId, jogador_id: digitar ? null : quem, nome: digitar ? nome.trim() : null, tipo, minuto: m });
+    if (r) return setErro(r);
+    setNome(""); setMin("");
+  }
+  return (
+    <fieldset className="grid gap-2 rounded-xl border-[1.5px] border-lin p-3">
+      <legend className="px-1 font-semibold">Súmula: gols e cartões</legend>
+      {eventos.length === 0 && <p className="text-sm text-mut">Nenhum gol ou cartão lançado.</p>}
+      <ul className="grid gap-1">
+        {eventos.map((e) => (
+          <li key={e.id} className="flex items-center justify-between gap-2">
+            <span>{icone[e.tipo]} {e.minuto != null ? `${e.minuto}' ` : ""}<b>{quemFez(e, jogadores)}</b> <span className="text-sm text-mut">({equipes.find((q) => q.id === e.equipe_id)?.nome})</span></span>
+            <button type="button" className="text-sm text-co underline" onClick={() => onRemover(e.id)}>Remover</button>
+          </li>
+        ))}
+      </ul>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2">
+        <label className="rotulo">O que<select className="campo" value={tipo} onChange={(e) => setTipo(e.target.value as Evento["tipo"])}><option value="gol">Gol</option><option value="amarelo">Cartão amarelo</option><option value="vermelho">Cartão vermelho</option></select></label>
+        <label className="rotulo">Equipe<select className="campo" value={lado} onChange={(e) => { setLado(e.target.value as "a" | "b"); setQuem(""); }}><option value="a">{nomeEquipe(equipes, j.a)}</option><option value="b">{nomeEquipe(equipes, j.b)}</option></select></label>
+        {doTime.length > 0 && <label className="rotulo">Jogador<select className="campo" value={quem} onChange={(e) => setQuem(e.target.value)}><option value="">Outro (digitar)</option>{doTime.map((x) => <option key={x.id} value={x.id}>{x.numero != null ? `${x.numero} ` : ""}{x.nome}</option>)}</select></label>}
+        {digitar && <label className="rotulo">Nome<input className="campo" value={nome} maxLength={80} onChange={(e) => setNome(e.target.value)} /></label>}
+        <label className="rotulo">Minuto<input className="campo" value={min} inputMode="numeric" maxLength={3} onChange={(e) => setMin(e.target.value)} /></label>
+      </div>
+      {erro && <p role="alert" className="font-semibold text-co">{erro}</p>}
+      <button type="button" className="btn" onClick={add}>Adicionar à súmula</button>
+    </fieldset>
   );
 }

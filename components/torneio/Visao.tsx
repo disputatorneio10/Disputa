@@ -13,6 +13,7 @@ import Chave from "./Chave";
 import Classificacao from "./Classificacao";
 import Agenda from "./Agenda";
 import Propostas from "./Propostas";
+import Artilharia from "./Artilharia";
 import { programar } from "@/lib/agenda";
 import Pagamentos from "./Pagamentos";
 import Regulamento from "./Regulamento";
@@ -23,7 +24,7 @@ import type { Ctx } from "./tipos";
 
 export type Papel = "dono" | "organizador" | "admin" | "mesario" | "publico";
 
-type Aba = "jogos" | "chave" | "agenda" | "tabela" | "equipes" | "inscricoes" | "regulamento" | "pagamentos" | "config";
+type Aba = "jogos" | "chave" | "agenda" | "artilharia" | "tabela" | "equipes" | "inscricoes" | "regulamento" | "pagamentos" | "config";
 
 export default function Visao({ inicial, papel }: { inicial: Dados; papel: Papel }) {
   const sb = useMemo(() => supabaseNavegador(), []);
@@ -37,7 +38,8 @@ export default function Visao({ inicial, papel }: { inicial: Dados; papel: Papel
   const [confirma, setConfirma] = useState<{ titulo: string; texto: string; ok: string; fn: () => Promise<void> } | null>(null);
   const podeEditar = papel === "dono" || papel === "organizador" || papel === "admin";
   const podeLancar = podeEditar || papel === "mesario";
-  const { torneio: t, equipes, jogos, patrocinadores } = dados;
+  const { torneio: t, equipes, jogos, patrocinadores, eventos, jogadores } = dados;
+  const temSumula = ["futsal", "futebol", "society"].includes(t.esporte);
   const c = useMemo(() => configDe(t), [t]);
   const esp = ESPORTES[t.esporte] ?? ESPORTES.outro;
   const aviso = useCallback((m: string) => { setMsg(m); setTimeout(() => setMsg(""), 4500); }, []);
@@ -60,7 +62,7 @@ export default function Visao({ inicial, papel }: { inicial: Dados; papel: Papel
   const prox = useMemo(() => proxima(c, equipes, jogos), [c, equipes, jogos]);
   const reins = useMemo(() => reinscricao(c, equipes, jogos), [c, equipes, jogos]);
   const elim = c.formato !== "liga";
-  const abas: [Aba, string][] = [["jogos", "Jogos"], ...(elim ? [["chave", "Chave"] as [Aba, string]] : []), ["agenda", "Agenda"], ["tabela", "Classificação"], ["equipes", "Equipes"], ["regulamento", "Regulamento"], ...(podeEditar ? [["inscricoes", "Inscrições"] as [Aba, string]] : []), ...(t.grupo_id ? [["pagamentos", "Pagamentos"] as [Aba, string]] : []), ...(podeEditar ? [["config", "Configurações"] as [Aba, string]] : [])];
+  const abas: [Aba, string][] = [["jogos", "Jogos"], ...(elim ? [["chave", "Chave"] as [Aba, string]] : []), ["agenda", "Agenda"], ...(temSumula || eventos.length ? [["artilharia", "Artilharia"] as [Aba, string]] : []), ["tabela", "Classificação"], ["equipes", "Equipes"], ["regulamento", "Regulamento"], ...(podeEditar ? [["inscricoes", "Inscrições"] as [Aba, string]] : []), ...(t.grupo_id ? [["pagamentos", "Pagamentos"] as [Aba, string]] : []), ...(podeEditar ? [["config", "Configurações"] as [Aba, string]] : [])];
   const campeao = "campeao" in prox ? prox.campeao : null;
   const usaRoleta = t.modo_sorteio === "roleta" && ["sorteio", "gp", "suico", "mata"].includes(c.formato);
 
@@ -232,6 +234,7 @@ export default function Visao({ inicial, papel }: { inicial: Dados; papel: Papel
       <main className="mx-auto max-w-6xl px-4 pb-24 pt-6">
         {aba === "jogos" && conteudoJogos()}
         {aba === "chave" && <Chave c={c} equipes={equipes} jogos={jogos} onJogo={podeLancar ? (j) => j.b && setJogo(j) : undefined} />}
+        {aba === "artilharia" && <Artilharia eventos={eventos} jogadores={jogadores} equipes={equipes} jogos={jogos} />}
         {aba === "agenda" && <Agenda c={c} t={t} equipes={equipes} jogos={jogos} onJogo={podeLancar ? setJogo : undefined} />}
         {aba === "tabela" && <Classificacao c={c} equipes={equipes} jogos={jogos} />}
         {aba === "equipes" && <Equipes ctx={ctx} />}
@@ -255,7 +258,7 @@ export default function Visao({ inicial, papel }: { inicial: Dados; papel: Papel
       {msg && <div role="status" className="fixed bottom-4 left-1/2 z-50 w-max max-w-[calc(100vw-24px)] -translate-x-1/2 rounded-xl bg-nv px-4 py-2.5 font-semibold text-white shadow-lg">{msg}</div>}
 
       <Modal aberto={!!jogo} onFechar={() => setJogo(null)}>
-        {jogo && <ModalJogo key={jogo.id} jogo={jogo} equipes={equipes} esporte={t.esporte} podeEditar={podeEditar} modelo={c.partidas} regra={c.regraConfronto} limite={t.limite_pontos} onCancelar={() => setJogo(null)} onSalvar={(e) => salvarJogo(jogo, e)} onLimpar={() => { const j = jogo; salvarJogo(j, { sa: null, sb: null, venc: null, wo: false, vivo: false, data: j.data, hora: j.hora, local: j.local, quadra: j.quadra, obs: j.obs, partidas: null }); }} />}
+        {jogo && <ModalJogo key={jogo.id} jogo={jogo} equipes={equipes} esporte={t.esporte} podeEditar={podeEditar} modelo={c.partidas} regra={c.regraConfronto} limite={t.limite_pontos} sumula={temSumula ? { eventos: eventos.filter((x) => x.jogo_id === jogo.id), jogadores, onAdd: async (ev) => { const { error } = await sb.from("eventos_jogo").insert({ ...ev, jogo_id: jogo.id, torneio_id: t.id }); if (error) return error.message; await recarregar(); }, onRemover: async (id) => { await sb.from("eventos_jogo").delete().eq("id", id); await recarregar(); } } : undefined} onPresenca={async (lado, v) => { const { error } = await sb.rpc("jogo_checkin", { p_jogo: jogo.id, p_lado: lado, p_valor: v }); if (error) aviso(error.message); else recarregar(); }} onCancelar={() => setJogo(null)} onSalvar={(e) => salvarJogo(jogo, e)} onLimpar={() => { const j = jogo; salvarJogo(j, { sa: null, sb: null, venc: null, wo: false, vivo: false, data: j.data, hora: j.hora, local: j.local, quadra: j.quadra, obs: j.obs, partidas: null }); }} />}
       </Modal>
 
       <Modal aberto={!!roleta} onFechar={() => setRoleta(null)}>

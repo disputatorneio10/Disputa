@@ -1503,6 +1503,87 @@ grant execute on function public.capitao_link(uuid,boolean), public.proposta_dec
 revoke execute on function public.capitao_info(text), public.capitao_lancar(text,uuid,int,int) from public;
 grant execute on function public.capitao_info(text), public.capitao_lancar(text,uuid,int,int) to anon, authenticated;
 
+
+-- ===== CHECK-IN NO DIA =====
+alter table public.jogos add column if not exists checkin_a boolean not null default false;
+alter table public.jogos add column if not exists checkin_b boolean not null default false;
+create or replace function public.jogo_checkin(p_jogo uuid, p_lado text, p_valor boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare t uuid;
+begin
+  select torneio_id into t from public.jogos where id = p_jogo;
+  if t is null or not public.pode_lancar(t) then raise exception 'sem permissão' using errcode = '42501'; end if;
+  if p_lado = 'a' then update public.jogos set checkin_a = p_valor where id = p_jogo;
+  elsif p_lado = 'b' then update public.jogos set checkin_b = p_valor where id = p_jogo;
+  else raise exception 'lado inválido'; end if;
+end $$;
+create or replace function public.capitao_checkin(p_token text, p_jogo uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare l public.equipes_link; j public.jogos;
+begin
+  select * into l from public.equipes_link where token = p_token;
+  if not found then raise exception 'Link inválido'; end if;
+  select * into j from public.jogos where id = p_jogo and torneio_id = l.torneio_id;
+  if j.id is null or j.b is null or (j.a <> l.equipe_id and j.b <> l.equipe_id) then raise exception 'Este jogo não é do seu time'; end if;
+  if j.venc is not null then raise exception 'Este jogo já tem resultado'; end if;
+  if j.a = l.equipe_id then update public.jogos set checkin_a = true where id = p_jogo;
+  else update public.jogos set checkin_b = true where id = p_jogo; end if;
+end $$;
+create or replace function public.capitao_info(p_token text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare l public.equipes_link; e public.equipes; t public.torneios; js jsonb;
+begin
+  select * into l from public.equipes_link where token = p_token;
+  if not found then return null; end if;
+  select * into e from public.equipes where id = l.equipe_id;
+  select * into t from public.torneios where id = l.torneio_id;
+  if t.oculto then return null; end if;
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', j.id, 'n', j.n, 'rodada', j.rodada, 'data', j.data, 'hora', j.hora, 'local', j.local, 'quadra', j.quadra,
+      'sou', case when j.a = e.id then 'a' else 'b' end,
+      'adv', (select q.nome from public.equipes q where q.id = case when j.a = e.id then j.b else j.a end),
+      'sa', j.sa, 'sb', j.sb, 'venc', j.venc, 'wo', j.wo,
+      'checkin', case when j.a = e.id then j.checkin_a else j.checkin_b end,
+      'minha', (select jsonb_build_object('sa', p.sa, 'sb', p.sb) from public.placar_proposto p where p.jogo_id = j.id and p.equipe_id = e.id),
+      'diverge', exists (select 1 from public.placar_proposto p1 join public.placar_proposto p2 on p1.jogo_id = p2.jogo_id and p1.equipe_id <> p2.equipe_id
+                          where p1.jogo_id = j.id and (p1.sa <> p2.sa or p1.sb <> p2.sb)),
+      'lancavel', j.partidas is null
+    ) order by j.n), '[]'::jsonb) into js
+  from public.jogos j where j.torneio_id = t.id and j.b is not null and (j.a = e.id or j.b = e.id);
+  return jsonb_build_object(
+    'torneio', jsonb_build_object('nome', t.nome, 'slug', t.slug, 'esporte', t.esporte),
+    'equipe', jsonb_build_object('id', e.id, 'nome', e.nome),
+    'jogos', js);
+end $$;
+revoke execute on function public.jogo_checkin(uuid,text,boolean) from public, anon;
+grant execute on function public.jogo_checkin(uuid,text,boolean) to authenticated;
+revoke execute on function public.capitao_checkin(text,uuid), public.capitao_info(text) from public;
+grant execute on function public.capitao_checkin(text,uuid), public.capitao_info(text) to anon, authenticated;
+
+-- ===== SÚMULA: gols e cartões =====
+create table if not exists public.eventos_jogo (
+  id uuid primary key default gen_random_uuid(),
+  jogo_id uuid not null references public.jogos(id) on delete cascade,
+  torneio_id uuid not null references public.torneios(id) on delete cascade,
+  equipe_id uuid not null references public.equipes(id) on delete cascade,
+  jogador_id uuid references public.jogadores(id) on delete set null,
+  nome text check (nome is null or length(nome) <= 80),
+  tipo text not null check (tipo in ('gol','amarelo','vermelho')),
+  minuto int check (minuto is null or minuto between 0 and 200),
+  criado timestamptz not null default now(),
+  check (jogador_id is not null or nome is not null)
+);
+create index if not exists eventos_jogo_t on public.eventos_jogo(torneio_id);
+create index if not exists eventos_jogo_j on public.eventos_jogo(jogo_id);
+alter table public.eventos_jogo enable row level security;
+drop policy if exists eventos_ler on public.eventos_jogo;
+create policy eventos_ler on public.eventos_jogo for select using (public.pode_ver(torneio_id));
+drop policy if exists eventos_gerir on public.eventos_jogo;
+create policy eventos_gerir on public.eventos_jogo for all using (public.pode_lancar(torneio_id)) with check (public.pode_lancar(torneio_id));
+revoke all on public.eventos_jogo from anon, authenticated;
+grant select on public.eventos_jogo to anon, authenticated;
+grant insert, update, delete on public.eventos_jogo to authenticated;
+
 -- INSCRIÇÃO POR LINK (com Pix e comprovante)
 alter table public.torneios add column if not exists inscricoes_abertas boolean not null default false;
 alter table public.torneios add column if not exists inscricoes_vagas int check (inscricoes_vagas between 2 and 512);
