@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/client";
+import ChatTruco from "./ChatTruco";
 
 type Jogada = { seat: number; carta: string };
 type Partida = {
@@ -9,6 +10,7 @@ type Partida = {
   turno: number; vazas: string[]; mesa: Jogada[]; ultima_vaza: Jogada[];
   pendente_valor: number | null; pendente_time: "A" | "B" | null; ultimo_aumento: "A" | "B" | null;
   sem_aumento: boolean; ultima_mao: string | null;
+  mao_num: number; envido_usado: boolean; envido_cadeia: string[]; envido_time: "A" | "B" | null; evento: string | null; evento_mao: number | null;
 };
 type Assento = { seat: number; user_id: string; nome: string };
 
@@ -20,6 +22,25 @@ const proximoDe = (g: boolean, v: number) => (g ? (v === 1 ? 2 : v === 2 ? 3 : 4
 const MAXIMO = (g: boolean) => (g ? 4 : 12);
 /** manilhas fixas do truco gaúcho */
 const MANILHA_G = ["AS", "AC", "7S", "7D"];
+const NOME_ENV: Record<string, string> = { E: "Envido", R: "Real envido", F: "Falta envido" };
+const valEnv = (c: string) => ("AJQK".includes(c[0]) ? (c[0] === "A" ? 1 : 0) : Number(c[0]));
+/** pontos de envido de 3 cartas: 20 + as duas maiores do mesmo naipe; sem par, a maior carta */
+function pontosEnvido(cs: string[]): number {
+  let melhor = -1;
+  for (const n of ["C", "H", "S", "D"]) {
+    const v = cs.filter((c) => c[1] === n).map(valEnv).sort((a, b) => b - a);
+    if (v.length >= 2) melhor = Math.max(melhor, 20 + v[0] + v[1]);
+  }
+  return melhor >= 0 ? melhor : Math.max(0, ...cs.map(valEnv));
+}
+const temFlor = (cs: string[]) => cs.length === 3 && cs.every((c) => c[1] === cs[0][1]);
+/** o que ainda pode ser cantado em cima da cadeia de envido */
+function podeCantar(cod: string, ch: string[]) {
+  if (ch.length === 0) return true;
+  if (cod === "E") return !ch.includes("R") && !ch.includes("F") && ch.filter((x) => x === "E").length < 2;
+  if (cod === "R") return !ch.includes("R") && !ch.includes("F");
+  return !ch.includes("F");
+}
 
 function Carta({ c, onClick, pequena, manilha }: { c: string; onClick?: () => void; pequena?: boolean; manilha?: boolean }) {
   const vermelha = c.endsWith("H") || c.endsWith("D");
@@ -34,6 +55,7 @@ export default function MesaTruco({ id }: { id: string }) {
   const [p, setP] = useState<Partida | null>(null);
   const [as, setAs] = useState<Assento[]>([]);
   const [mao, setMao] = useState<string[]>([]);
+  const [orig, setOrig] = useState<string[]>([]);
   const [uid, setUid] = useState("");
   const [erro, setErro] = useState("");
   const [sumiu, setSumiu] = useState(false);
@@ -45,10 +67,10 @@ export default function MesaTruco({ id }: { id: string }) {
     const [a, b, c] = await Promise.all([
       sb.from("truco_partidas").select("*").eq("id", id).maybeSingle(),
       sb.from("truco_assentos").select("seat,user_id,nome").eq("partida_id", id).order("seat"),
-      sb.from("truco_maos").select("cartas").eq("partida_id", id).maybeSingle(),
+      sb.from("truco_maos").select("cartas,cartas_orig").eq("partida_id", id).maybeSingle(),
     ]);
     if (!a.data) return setSumiu(true);
-    setP(a.data as Partida); setAs((b.data ?? []) as Assento[]); setMao(c.data?.cartas ?? []);
+    setP(a.data as Partida); setAs((b.data ?? []) as Assento[]); setMao(c.data?.cartas ?? []); setOrig(c.data?.cartas_orig ?? []);
   }, [id]);
 
   useEffect(() => {
@@ -98,6 +120,7 @@ export default function MesaTruco({ id }: { id: string }) {
           ))}
           {p.modo > 2 && <p className="text-sm text-mut">Quem entra primeiro joga com o criador: os lugares 1, 3{p.modo === 6 ? " e 5" : ""} formam o time A e os lugares 2, 4{p.modo === 6 ? " e 6" : ""} o time B. Jogo até {p.alvo} pontos.</p>}
         </div>
+        {meuSeat >= 0 && <ChatTruco id={p.id} uid={uid} />}
       </div>
     );
   }
@@ -107,10 +130,21 @@ export default function MesaTruco({ id }: { id: string }) {
   const proximo = (v: number) => proximoDe(g, v);
   const manilha = p.vira ? ORDEM[(ORDEM.indexOf(p.vira[0]) + 1) % 10] : "";
   const ehManilha = (c: string) => (g ? MANILHA_G.includes(c) : c[0] === manilha);
-  const minhaVez = p.status === "jogando" && p.turno === meuSeat && p.pendente_valor == null;
+  const envidoAberto = p.envido_time != null;
+  const minhaVez = p.status === "jogando" && p.turno === meuSeat && p.pendente_valor == null && !envidoAberto;
   const podePedir = minhaVez && !p.sem_aumento && p.valor < MAXIMO(p.variante === "gaucho") && p.ultimo_aumento !== meuTime;
-  const respondo = p.status === "jogando" && p.pendente_valor != null && meuSeat >= 0 && p.pendente_time !== meuTime;
-  const aguardo = p.status === "jogando" && p.pendente_valor != null && p.pendente_time === meuTime;
+  const respondo = p.status === "jogando" && p.pendente_valor != null && meuSeat >= 0 && p.pendente_time !== meuTime && !envidoAberto;
+  const aguardo = p.status === "jogando" && p.pendente_valor != null && p.pendente_time === meuTime && !envidoAberto;
+  const cadeia = p.envido_cadeia ?? [];
+  const respondoEnvido = p.status === "jogando" && envidoAberto && meuSeat >= 0 && p.envido_time !== meuTime;
+  const aguardoEnvido = p.status === "jogando" && envidoAberto && p.envido_time === meuTime;
+  const primeiraRodada = g && p.status === "jogando" && p.vazas.length === 0 && !p.envido_usado && p.valor === 1;
+  const vezDeCantar = (p.turno === meuSeat && p.pendente_valor == null) || (p.pendente_valor != null && p.pendente_time !== meuTime);
+  const podeCantarEnvido = primeiraRodada && !envidoAberto && meuSeat >= 0 && vezDeCantar;
+  const meusPontos = orig.length === 3 ? pontosEnvido(orig) : null;
+  const eventoAtual = p.evento && p.evento_mao === p.mao_num ? p.evento : null;
+  const cantarEnvido = (tipo: string) => agir(() => sb.rpc("truco_envido", { p_id: p.id, p_tipo: tipo }));
+  const responderEnvido = (acao: string) => agir(() => sb.rpc("truco_envido_responder", { p_id: p.id, p_acao: acao }));
 
   return (
     <div className="mt-2 grid gap-3">
@@ -134,6 +168,9 @@ export default function MesaTruco({ id }: { id: string }) {
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="tag">Vale {p.valor}</span>
             {p.sem_aumento && <span className="tag">{p.valor === 3 ? "Mão de onze: sem truco" : "Mão de ferro: sem truco"}</span>}
+            {g && primeiraRodada && meusPontos != null && (orig.length === 3 && temFlor(orig)
+              ? <span className="tag bg-am">Você tem FLOR: {20 + orig.reduce((t, c) => t + valEnv(c), 0)}</span>
+              : <span className="tag">Seu envido: {meusPontos}</span>)}
             {g
               ? <span className="tag">Truco gaúcho · até {p.alvo}</span>
               : <><span className="tag">Manilha: {manilha}</span><span className="flex items-center gap-1">Vira: {p.vira && <Carta c={p.vira} pequena />}</span></>}
@@ -157,6 +194,29 @@ export default function MesaTruco({ id }: { id: string }) {
           )}
           {p.ultima_mao && <p className="text-sm font-semibold text-mut">Mão anterior: {p.ultima_mao}</p>}
 
+          {eventoAtual && <p className="cartao bg-am text-center text-sm font-semibold" role="status">{eventoAtual}</p>}
+          {envidoAberto && (
+            <p className="text-center text-lg font-bold text-az" role="status">
+              {respondoEnvido ? `${time(p.envido_time === "A" ? 0 : 1)} cantou ` : "Você cantou "}{cadeia.map((x) => NOME_ENV[x]).join(" + ")}!
+              {aguardoEnvido && " Aguardando resposta…"}
+            </p>
+          )}
+          {respondoEnvido && (
+            <div className="flex flex-wrap justify-center gap-2">
+              <button className="btn btn-p" disabled={ocupado} onClick={() => responderEnvido("quero")}>Quero</button>
+              <button className="btn btn-r" disabled={ocupado} onClick={() => responderEnvido("naoquero")}>Não quero</button>
+              {(["E", "R", "F"] as const).filter((c) => podeCantar(c, cadeia)).map((c) => (
+                <button key={c} className="btn btn-y" disabled={ocupado} onClick={() => cantarEnvido(c === "E" ? "envido" : c === "R" ? "real" : "falta")}>{NOME_ENV[c]}!</button>
+              ))}
+            </div>
+          )}
+          {podeCantarEnvido && (
+            <div className="flex flex-wrap justify-center gap-2">
+              <button className="btn" disabled={ocupado} onClick={() => cantarEnvido("envido")}>Envido</button>
+              <button className="btn" disabled={ocupado} onClick={() => cantarEnvido("real")}>Real envido</button>
+              <button className="btn" disabled={ocupado} onClick={() => cantarEnvido("falta")}>Falta envido</button>
+            </div>
+          )}
           <p className={`text-center text-lg font-bold ${minhaVez || respondo ? "text-az" : "text-mut"}`} role="status">
             {respondo ? `${time(p.pendente_time === "A" ? 0 : 1)} pediu ${PEDIDO[p.pendente_valor!]}!`
               : aguardo ? `Você pediu ${PEDIDO[p.pendente_valor!]}. Aguardando resposta…`
@@ -187,9 +247,11 @@ export default function MesaTruco({ id }: { id: string }) {
         <details className="text-center text-xs text-mut">
           <summary className="cursor-pointer">Ordem das cartas</summary>
           <p className="mt-1">Ás de espadas, ás de paus, 7 de espadas, 7 de ouros, 3, 2, ás de copas e de ouros, rei, dama, valete, 7 de copas e de paus, 6, 5, 4.</p>
+          <p className="mt-1">Envido (só na 1ª rodada): 20 + as duas cartas do mesmo naipe (figuras valem 0); sem par, vale a maior carta. Envido 2, real envido 3, falta envido = o que falta para o líder ganhar. Flor (3 cartas do mesmo naipe): 3 pontos, ou 6 se os dois times têm flor.</p>
         </details>
       )}
       {erro && <p className="text-center font-semibold text-co" role="alert">{erro}</p>}
+      {meuSeat >= 0 && <ChatTruco id={p.id} uid={uid} />}
     </div>
   );
 }
