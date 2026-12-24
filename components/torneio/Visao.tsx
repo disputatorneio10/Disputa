@@ -14,13 +14,14 @@ import Classificacao from "./Classificacao";
 import Agenda from "./Agenda";
 import Pagamentos from "./Pagamentos";
 import Regulamento from "./Regulamento";
+import Inscricoes from "./Inscricoes";
 import Equipes from "./Equipes";
 import Config from "./Config";
 import type { Ctx } from "./tipos";
 
 export type Papel = "dono" | "organizador" | "admin" | "mesario" | "publico";
 
-type Aba = "jogos" | "chave" | "agenda" | "tabela" | "equipes" | "regulamento" | "pagamentos" | "config";
+type Aba = "jogos" | "chave" | "agenda" | "tabela" | "equipes" | "inscricoes" | "regulamento" | "pagamentos" | "config";
 
 export default function Visao({ inicial, papel }: { inicial: Dados; papel: Papel }) {
   const sb = useMemo(() => supabaseNavegador(), []);
@@ -57,7 +58,7 @@ export default function Visao({ inicial, papel }: { inicial: Dados; papel: Papel
   const prox = useMemo(() => proxima(c, equipes, jogos), [c, equipes, jogos]);
   const reins = useMemo(() => reinscricao(c, equipes, jogos), [c, equipes, jogos]);
   const elim = c.formato !== "liga";
-  const abas: [Aba, string][] = [["jogos", "Jogos"], ...(elim ? [["chave", "Chave"] as [Aba, string]] : []), ["agenda", "Agenda"], ["tabela", "Classificação"], ["equipes", "Equipes"], ["regulamento", "Regulamento"], ...(t.grupo_id ? [["pagamentos", "Pagamentos"] as [Aba, string]] : []), ...(podeEditar ? [["config", "Configurações"] as [Aba, string]] : [])];
+  const abas: [Aba, string][] = [["jogos", "Jogos"], ...(elim ? [["chave", "Chave"] as [Aba, string]] : []), ["agenda", "Agenda"], ["tabela", "Classificação"], ["equipes", "Equipes"], ["regulamento", "Regulamento"], ...(podeEditar ? [["inscricoes", "Inscrições"] as [Aba, string]] : []), ...(t.grupo_id ? [["pagamentos", "Pagamentos"] as [Aba, string]] : []), ...(podeEditar ? [["config", "Configurações"] as [Aba, string]] : [])];
   const campeao = "campeao" in prox ? prox.campeao : null;
   const usaRoleta = t.modo_sorteio === "roleta" && ["sorteio", "gp", "suico", "mata"].includes(c.formato);
 
@@ -232,6 +233,7 @@ export default function Visao({ inicial, papel }: { inicial: Dados; papel: Papel
         {aba === "tabela" && <Classificacao c={c} equipes={equipes} jogos={jogos} />}
         {aba === "equipes" && <Equipes ctx={ctx} />}
         {aba === "regulamento" && <Regulamento ctx={ctx} />}
+        {aba === "inscricoes" && podeEditar && <Inscricoes ctx={ctx} />}
         {aba === "pagamentos" && <Pagamentos ctx={ctx} />}
         {aba === "config" && podeEditar && <Config ctx={ctx} />}
         {patrocinadores.length > 0 && (

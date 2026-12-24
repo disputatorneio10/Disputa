@@ -35,6 +35,9 @@ export default async function PaginaTorneio({ params }: { params: Promise<{ slug
       {papel !== "publico" && !dados.torneio.publico && (
         <p className="bg-am px-4 py-2 text-center text-sm font-semibold text-nv">Este torneio é privado. Só você e a equipe de apoio veem esta página. Para divulgar, abra Configurações e ative o link.</p>
       )}
+      {dados.torneio.inscricoes_abertas && (
+        <p className="bg-az px-4 py-3 text-center font-semibold text-white">Inscrições abertas! <Link href={`/inscricao/${slug}`} className="ml-2 inline-block rounded-lg bg-am px-4 py-1.5 font-bold text-nv">Inscrever minha equipe</Link></p>
+      )}
       <Visao inicial={dados} papel={papel} />
       <p className="no-print mx-auto max-w-6xl px-4 pb-8 text-sm text-mut"><Link href={`/t/${slug}/imprimir`} className="underline">Versão para imprimir</Link></p>
     </>

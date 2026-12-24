@@ -23,6 +23,8 @@ export interface TorneioDB {
   limite_pontos: number | null;
   wo_minutos: number | null;
   regulamento: string | null;
+  inscricoes_abertas: boolean;
+  inscricoes_vagas: number | null;
   formacao: "individual" | "dupla" | "trio" | "clube" | null;
   modo_sorteio: "aleatorio" | "roleta";
   pontos: number[];
