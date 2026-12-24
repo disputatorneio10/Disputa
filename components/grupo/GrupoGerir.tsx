@@ -5,8 +5,17 @@ import { useRouter } from "next/navigation";
 import { supabaseNavegador } from "@/lib/supabase/client";
 import { erroTexto } from "@/lib/acoes";
 
-interface J { id: string; nome: string; user_id: string | null }
-const linhas = (s: string) => [...new Map(s.split(/\n|,/).map((x) => x.trim().replace(/^\d+\s*[.)-]\s+/, "").slice(0, 60)).filter(Boolean).map((x) => [x.toLowerCase(), x])).values()];
+interface J { id: string; nome: string; user_id: string | null; telefone: string | null }
+const soDigitos = (x: string) => x.replace(/\D/g, "");
+/** aceita "João", "João, (55) 99999-9999" ou "João;55999999999" */
+const lerLinha = (l: string) => {
+  const m = l.match(/^(.*?)[,;\t]\s*([+()\d\s.-]{8,})$/);
+  const nome = (m ? m[1] : l).trim().replace(/^\d+\s*[.)-]\s+/, "").slice(0, 60);
+  const tel = m ? soDigitos(m[2]).slice(0, 15) : "";
+  return { nome, telefone: tel || null };
+};
+const wa = (tel: string) => { const d = soDigitos(tel); return d.length <= 11 ? `55${d}` : d; };
+const linhas = (s: string) => [...new Map(s.split("\n").map((x) => lerLinha(x.trim())).filter((x) => x.nome).map((x) => [x.nome.toLowerCase(), x])).values()];
 
 export default function GrupoGerir({ id, meuId }: { id: string; meuId: string }) {
   const router = useRouter();
@@ -23,7 +32,7 @@ export default function GrupoGerir({ id, meuId }: { id: string; meuId: string })
   const carregar = useCallback(async () => {
     const [g, j, c] = await Promise.all([
       sb.from("grupos").select("nome,dono").eq("id", id).maybeSingle(),
-      sb.from("grupo_jogadores").select("id,nome,user_id").eq("grupo_id", id).order("nome"),
+      sb.from("grupo_jogadores").select("id,nome,user_id,telefone").eq("grupo_id", id).order("nome"),
       sb.from("grupo_convites").select("codigo").eq("grupo_id", id).limit(1),
     ]);
     setNome(g.data?.nome ?? "");
@@ -36,9 +45,9 @@ export default function GrupoGerir({ id, meuId }: { id: string; meuId: string })
 
   async function adicionar() {
     const ja = new Set(jog.map((x) => x.nome.toLowerCase()));
-    const l = linhas(texto).filter((x) => !ja.has(x.toLowerCase()));
+    const l = linhas(texto).filter((x) => !ja.has(x.nome.toLowerCase()));
     if (!l.length) return setMsg("Digite pelo menos um nome novo (um por linha).");
-    const r = await sb.from("grupo_jogadores").insert(l.map((n, i) => ({ grupo_id: id, nome: n, ordem: jog.length + i })));
+    const r = await sb.from("grupo_jogadores").insert(l.map((x, i) => ({ grupo_id: id, nome: x.nome, telefone: x.telefone, ordem: jog.length + i })));
     if (r.error) return setMsg(erroTexto(r.error) ?? "");
     setTexto(""); setMsg(`${l.length} jogador(es) adicionado(s).`);
     carregar();
@@ -54,6 +63,15 @@ export default function GrupoGerir({ id, meuId }: { id: string; meuId: string })
     if (r.error) return setMsg(erroTexto(r.error) ?? "");
     carregar();
   }
+  async function telefone(j: J) {
+    const v = window.prompt(`Telefone (WhatsApp) de ${j.nome}, com DDD:`, j.telefone ?? "");
+    if (v === null) return;
+    const d = soDigitos(v).slice(0, 15);
+    const r = await sb.from("grupo_jogadores").update({ telefone: d || null }).eq("id", j.id);
+    if (r.error) return setMsg(erroTexto(r.error) ?? "");
+    carregar();
+  }
+  const zap = (j: J) => `https://wa.me/${wa(j.telefone ?? "")}?text=${encodeURIComponent(`Olá, ${j.nome}! Você foi adicionado ao grupo ${nome} no Disputa. Abra o link, crie sua conta (com a senha que você escolher) e toque no seu nome: ${link}`)}`;
   async function novoConvite() {
     if (codigo) await sb.from("grupo_convites").delete().eq("grupo_id", id);
     const r = await sb.from("grupo_convites").insert({ grupo_id: id }).select("codigo").single();
@@ -97,7 +115,7 @@ export default function GrupoGerir({ id, meuId }: { id: string; meuId: string })
         <h2 className="text-2xl">Jogadores</h2>
         {souDono && (
           <div className="grid gap-2">
-            <label className="rotulo">Adicionar jogadores (um por linha)<textarea className="campo" rows={4} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={"João\nMaria\nPedro"} /></label>
+            <label className="rotulo">Adicionar jogadores (um por linha)<small>Pode colocar o WhatsApp depois do nome, separado por vírgula.</small><textarea className="campo" rows={4} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={"João, 55 99999-1111\nMaria, 55 98888-2222\nPedro"} /></label>
             <button className="btn btn-p justify-self-start" onClick={adicionar}>Adicionar</button>
           </div>
         )}
@@ -106,7 +124,12 @@ export default function GrupoGerir({ id, meuId }: { id: string; meuId: string })
           {jog.map((j) => (
             <div key={j.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-lin py-2">
               <span><b className="[overflow-wrap:anywhere]">{j.nome}</b> {j.user_id ? <span className="tag">Com acesso</span> : <span className="text-sm text-mut">sem acesso</span>}</span>
-              {souDono && <span className="flex gap-2">{j.user_id && <button className="btn" onClick={() => liberar(j)}>Liberar nome</button>}<button className="btn btn-r" onClick={() => remover(j)}>Remover</button></span>}
+              {souDono && <span className="flex flex-wrap gap-2">
+                {!j.user_id && codigo && (j.telefone ? <a className="btn btn-p" href={zap(j)} target="_blank" rel="noopener noreferrer">Enviar acesso no WhatsApp</a> : <button className="btn" onClick={() => telefone(j)}>Adicionar WhatsApp</button>)}
+                {j.telefone && <button className="btn" onClick={() => telefone(j)} aria-label={`Editar telefone de ${j.nome}`}>Editar telefone</button>}
+                {j.user_id && <button className="btn" onClick={() => liberar(j)}>Liberar nome</button>}
+                <button className="btn btn-r" onClick={() => remover(j)}>Remover</button>
+              </span>}
             </div>
           ))}
         </div>

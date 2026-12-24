@@ -12,13 +12,14 @@ import ModalJogo, { type Edicao } from "./ModalJogo";
 import Chave from "./Chave";
 import Classificacao from "./Classificacao";
 import Agenda from "./Agenda";
+import Pagamentos from "./Pagamentos";
 import Equipes from "./Equipes";
 import Config from "./Config";
 import type { Ctx } from "./tipos";
 
 export type Papel = "dono" | "organizador" | "admin" | "mesario" | "publico";
 
-type Aba = "jogos" | "chave" | "agenda" | "tabela" | "equipes" | "config";
+type Aba = "jogos" | "chave" | "agenda" | "tabela" | "equipes" | "pagamentos" | "config";
 
 export default function Visao({ inicial, papel }: { inicial: Dados; papel: Papel }) {
   const sb = useMemo(() => supabaseNavegador(), []);
@@ -55,7 +56,7 @@ export default function Visao({ inicial, papel }: { inicial: Dados; papel: Papel
   const prox = useMemo(() => proxima(c, equipes, jogos), [c, equipes, jogos]);
   const reins = useMemo(() => reinscricao(c, equipes, jogos), [c, equipes, jogos]);
   const elim = c.formato !== "liga";
-  const abas: [Aba, string][] = [["jogos", "Jogos"], ...(elim ? [["chave", "Chave"] as [Aba, string]] : []), ["agenda", "Agenda"], ["tabela", "Classificação"], ["equipes", "Equipes"], ...(podeEditar ? [["config", "Configurações"] as [Aba, string]] : [])];
+  const abas: [Aba, string][] = [["jogos", "Jogos"], ...(elim ? [["chave", "Chave"] as [Aba, string]] : []), ["agenda", "Agenda"], ["tabela", "Classificação"], ["equipes", "Equipes"], ...(t.grupo_id ? [["pagamentos", "Pagamentos"] as [Aba, string]] : []), ...(podeEditar ? [["config", "Configurações"] as [Aba, string]] : [])];
   const campeao = "campeao" in prox ? prox.campeao : null;
   const usaRoleta = t.modo_sorteio === "roleta" && ["sorteio", "gp", "suico", "mata"].includes(c.formato);
 
@@ -229,6 +230,7 @@ export default function Visao({ inicial, papel }: { inicial: Dados; papel: Papel
         {aba === "agenda" && <Agenda c={c} equipes={equipes} jogos={jogos} onJogo={podeLancar ? setJogo : undefined} />}
         {aba === "tabela" && <Classificacao c={c} equipes={equipes} jogos={jogos} />}
         {aba === "equipes" && <Equipes ctx={ctx} />}
+        {aba === "pagamentos" && <Pagamentos ctx={ctx} />}
         {aba === "config" && podeEditar && <Config ctx={ctx} />}
         {patrocinadores.length > 0 && (
           <footer className="mt-12 border-t border-lin pt-4">
