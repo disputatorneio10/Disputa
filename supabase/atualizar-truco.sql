@@ -1,9 +1,9 @@
--- TRUCO ONLINE: mesas em tempo real. As regras rodam no banco (as mãos ficam secretas por RLS).
+-- TRUCO ONLINE (gaúcho e paulista; 1x1, duplas e trios): mesas em tempo real. As regras rodam no banco (as mãos ficam secretas por RLS).
 create table if not exists public.truco_partidas (
   id uuid primary key default gen_random_uuid(),
   codigo text not null unique,
   criado_por uuid not null references auth.users(id) on delete cascade,
-  modo int not null check (modo in (2,4)),
+  modo int not null check (modo in (2,4,6)),
   status text not null default 'aguardando' check (status in ('aguardando','jogando','fim')),
   placar_a int not null default 0, placar_b int not null default 0,
   vencedor text check (vencedor in ('A','B')),
@@ -12,11 +12,13 @@ create table if not exists public.truco_partidas (
   vazas jsonb not null default '[]', mesa jsonb not null default '[]', ultima_vaza jsonb not null default '[]',
   pendente_valor int, pendente_time text, ultimo_aumento text,
   sem_aumento boolean not null default false, ultima_mao text,
+  variante text not null default 'gaucho' check (variante in ('gaucho','paulista')),
+  alvo int not null default 24,
   criado_em timestamptz not null default now(), atualizado_em timestamptz not null default now()
 );
 create table if not exists public.truco_assentos (
   partida_id uuid not null references public.truco_partidas(id) on delete cascade,
-  seat int not null check (seat between 0 and 3),
+  seat int not null check (seat between 0 and 5),
   user_id uuid not null references auth.users(id) on delete cascade,
   nome text not null,
   primary key (partida_id, seat), unique (partida_id, user_id)
@@ -43,21 +45,25 @@ create policy truco_maos_ver on public.truco_maos for select to authenticated us
 revoke all on public.truco_partidas, public.truco_assentos, public.truco_maos from anon, authenticated;
 grant select on public.truco_partidas, public.truco_assentos, public.truco_maos to authenticated;
 -- Funções do jogo
-CREATE OR REPLACE FUNCTION public.truco_criar(p_modo integer, p_nome text)
+CREATE OR REPLACE FUNCTION public.truco_criar(p_modo integer, p_nome text, p_variante text DEFAULT 'gaucho'::text, p_alvo integer DEFAULT NULL::integer)
  RETURNS json
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare cod text; pid uuid;
+declare cod text; pid uuid; v text; al int;
 begin
   if auth.uid() is null then raise exception 'Entre na sua conta primeiro'; end if;
-  if p_modo not in (2,4) then raise exception 'Modo inválido'; end if;
+  if p_modo not in (2,4,6) then raise exception 'Modo inválido'; end if;
+  v := case when p_variante = 'paulista' then 'paulista' else 'gaucho' end;
+  al := coalesce(p_alvo, case when v = 'gaucho' then p_modo * 6 else 12 end);
+  if al < 6 or al > 48 then raise exception 'O jogo vai de 6 a 48 pontos'; end if;
   loop
     cod := upper(substr(md5(random()::text || clock_timestamp()::text), 1, 6));
     exit when not exists (select 1 from public.truco_partidas where codigo = cod);
   end loop;
-  insert into public.truco_partidas(codigo, criado_por, modo, dealer) values (cod, auth.uid(), p_modo, p_modo - 1)
+  insert into public.truco_partidas(codigo, criado_por, modo, dealer, variante, alvo)
+    values (cod, auth.uid(), p_modo, p_modo - 1, v, al)
     returning id into pid;
   insert into public.truco_assentos(partida_id, seat, user_id, nome)
     values (pid, 0, auth.uid(), left(coalesce(nullif(trim(p_nome), ''), 'Jogador'), 30));
@@ -110,11 +116,11 @@ AS $function$
 declare p public.truco_partidas; a int; b int;
 begin
   select * into p from public.truco_partidas where id = p_id;
-  a := least(12, p.placar_a + case when p_time = 'A' then p_pontos else 0 end);
-  b := least(12, p.placar_b + case when p_time = 'B' then p_pontos else 0 end);
-  if a >= 12 or b >= 12 then
+  a := least(p.alvo, p.placar_a + case when p_time = 'A' then p_pontos else 0 end);
+  b := least(p.alvo, p.placar_b + case when p_time = 'B' then p_pontos else 0 end);
+  if a >= p.alvo or b >= p.alvo then
     update public.truco_partidas set placar_a = a, placar_b = b, status = 'fim',
-      vencedor = case when a >= 12 then 'A' else 'B' end, ultima_mao = p_msg,
+      vencedor = case when a >= p.alvo then 'A' else 'B' end, ultima_mao = p_msg,
       pendente_valor = null, pendente_time = null, mesa = '[]', atualizado_em = now()
     where id = p_id;
     delete from public.truco_maos where partida_id = p_id;
@@ -137,6 +143,21 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.truco_forca_g(c text)
+ RETURNS integer
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select case c
+    when 'AS' then 14 when 'AC' then 13 when '7S' then 12 when '7D' then 11
+    when 'AH' then 8 when 'AD' then 8 when '7H' then 4 when '7C' then 4
+    else case left(c,1) when '3' then 10 when '2' then 9 when 'K' then 7 when 'Q' then 6 when 'J' then 5
+                        when '6' then 3 when '5' then 2 when '4' then 1 else 0 end
+  end;
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.truco_jogar(p_id uuid, p_carta text)
  RETURNS void
  LANGUAGE plpgsql
@@ -144,7 +165,7 @@ CREATE OR REPLACE FUNCTION public.truco_jogar(p_id uuid, p_carta text)
  SET search_path TO 'public'
 AS $function$
 declare p public.truco_partidas; s int; mao text[]; m jsonb; n int; melhor int := -1; f int; item jsonb;
-  empate boolean := false; vseat int; vt text; vz jsonb; r1 text; r2 text; r3 text; ganhou text; novo_lider int;
+  empate boolean := false; vseat int; vt text; vz jsonb; r1 text; r2 text; r3 text; ganhou text; novo_lider int; mt text;
 begin
   select * into p from public.truco_partidas where id = p_id for update;
   if not found then raise exception 'Partida não encontrada'; end if;
@@ -163,7 +184,7 @@ begin
     return;
   end if;
   for item in select * from jsonb_array_elements(m) loop
-    f := public.truco_forca(item->>'carta', p.vira);
+    f := case when p.variante = 'gaucho' then public.truco_forca_g(item->>'carta') else public.truco_forca(item->>'carta', p.vira) end;
     if f > melhor then
       melhor := f; vseat := (item->>'seat')::int; empate := false;
     elsif f = melhor and ((item->>'seat')::int % 2) <> (vseat % 2) then
@@ -188,7 +209,12 @@ begin
   if ganhou is not null or jsonb_array_length(vz) = 3 then
     update public.truco_partidas set mesa = '[]', ultima_vaza = m, vazas = vz where id = p_id;
     if ganhou is null then
-      perform public.truco_fechar_mao(p_id, null, 0, 'Mão empatada: ninguém marcou ponto.');
+      if p.variante = 'gaucho' then
+        mt := case when ((p.dealer + 1) % n) % 2 = 0 then 'A' else 'B' end;
+        perform public.truco_fechar_mao(p_id, mt, p.valor, 'Três rodadas empatadas: ganhou o time da mão (Time ' || mt || ') ' || p.valor || ' ponto(s).');
+      else
+        perform public.truco_fechar_mao(p_id, null, 0, 'Mão empatada: ninguém marcou ponto.');
+      end if;
     else
       perform public.truco_fechar_mao(p_id, ganhou, p.valor, 'Time ' || ganhou || ' ganhou ' || p.valor || ' ponto(s).');
     end if;
@@ -221,10 +247,11 @@ begin
   end loop;
   nd := (p.dealer + 1) % n;
   prim := (nd + 1) % n;
-  sem := (p.placar_a = 11 or p.placar_b = 11);
+  sem := p.variante = 'paulista' and (p.placar_a = 11 or p.placar_b = 11);
   val := case when sem and not (p.placar_a = 11 and p.placar_b = 11) then 3 else 1 end;
   update public.truco_partidas set
-    mao_num = mao_num + 1, dealer = nd, turno = prim, lider = prim, vira = deck[n*3+1],
+    mao_num = mao_num + 1, dealer = nd, turno = prim, lider = prim,
+    vira = case when p.variante = 'paulista' then deck[n*3+1] else null end,
     valor = val, sem_aumento = sem, vazas = '[]', mesa = '[]',
     pendente_valor = null, pendente_time = null, ultimo_aumento = null, atualizado_em = now()
   where id = p_id;
@@ -247,12 +274,24 @@ begin
   if p.pendente_valor is not null then raise exception 'Já existe um pedido esperando resposta'; end if;
   if p.turno <> s then raise exception 'Só dá para pedir na sua vez'; end if;
   if p.sem_aumento then raise exception 'Mão de onze: não pode pedir truco'; end if;
-  if p.valor >= 12 then raise exception 'A mão já vale 12'; end if;
+  nv := public.truco_prox(p.variante, p.valor);
+  if nv is null then raise exception 'A mão já vale o máximo'; end if;
   t := case when s % 2 = 0 then 'A' else 'B' end;
   if p.ultimo_aumento = t then raise exception 'Seu time pediu por último: espere o adversário aumentar'; end if;
-  nv := case p.valor when 1 then 3 when 3 then 6 when 6 then 9 else 12 end;
   update public.truco_partidas set pendente_valor = nv, pendente_time = t, atualizado_em = now() where id = p_id;
 end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.truco_prox(p_var text, p_valor integer)
+ RETURNS integer
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select case when p_var = 'gaucho'
+    then (case p_valor when 1 then 2 when 2 then 3 when 3 then 4 else null end)
+    else (case p_valor when 1 then 3 when 3 then 6 when 6 then 9 when 9 then 12 else null end) end;
+$function$
 ;
 
 CREATE OR REPLACE FUNCTION public.truco_responder(p_id uuid, p_acao text)
@@ -277,8 +316,8 @@ begin
     update public.truco_partidas set valor = pendente_valor, ultimo_aumento = pendente_time,
       pendente_valor = null, pendente_time = null, atualizado_em = now() where id = p_id;
   elsif p_acao = 'aumentar' then
-    if p.pendente_valor >= 12 then raise exception 'Não dá para aumentar mais que 12'; end if;
-    nv := case p.pendente_valor when 3 then 6 when 6 then 9 else 12 end;
+    nv := public.truco_prox(p.variante, p.pendente_valor);
+    if nv is null then raise exception 'Não dá para aumentar mais'; end if;
     update public.truco_partidas set valor = pendente_valor, ultimo_aumento = pendente_time,
       pendente_valor = nv, pendente_time = t, atualizado_em = now() where id = p_id;
   else
@@ -287,6 +326,6 @@ begin
 end $function$
 ;
 
-revoke execute on function public.truco_forca(text,text), public.truco_nova_mao(uuid), public.truco_fechar_mao(uuid,text,int,text) from public, anon, authenticated;
-revoke execute on function public.truco_criar(int,text), public.truco_entrar(text,text,int), public.truco_jogar(uuid,text), public.truco_pedir(uuid), public.truco_responder(uuid,text), public.truco_participa(uuid) from public, anon;
-grant execute on function public.truco_criar(int,text), public.truco_entrar(text,text,int), public.truco_jogar(uuid,text), public.truco_pedir(uuid), public.truco_responder(uuid,text), public.truco_participa(uuid) to authenticated;
+revoke execute on function public.truco_prox(text,int), public.truco_forca_g(text), public.truco_forca(text,text), public.truco_nova_mao(uuid), public.truco_fechar_mao(uuid,text,int,text) from public, anon, authenticated;
+revoke execute on function public.truco_criar(int,text,text,int), public.truco_entrar(text,text,int), public.truco_jogar(uuid,text), public.truco_pedir(uuid), public.truco_responder(uuid,text), public.truco_participa(uuid) from public, anon;
+grant execute on function public.truco_criar(int,text,text,int), public.truco_entrar(text,text,int), public.truco_jogar(uuid,text), public.truco_pedir(uuid), public.truco_responder(uuid,text), public.truco_participa(uuid) to authenticated;

@@ -16,7 +16,7 @@ export default async function Jogar() {
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <Link href="/painel/truco" className="cartao grid gap-2 hover:outline-2 hover:outline-azt">
             <span className="flex items-center justify-between"><h2 className="text-3xl">Truco</h2><span className="tag bg-ok text-white">Disponível</span></span>
-            <p className="text-sm text-mut">Truco paulista, 1 contra 1 ou em duplas. Cada jogador vê só a própria mão, com truco, seis, nove e doze.</p>
+            <p className="text-sm text-mut">Truco gaúcho (ou paulista), 1 contra 1, duplas ou trios. Cada jogador vê só a própria mão.</p>
             <span className="btn btn-p justify-self-start">Abrir mesa de truco</span>
           </Link>
           <div className="cartao grid gap-2 opacity-70">

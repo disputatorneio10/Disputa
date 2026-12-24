@@ -4,7 +4,7 @@ import { supabaseNavegador } from "@/lib/supabase/client";
 
 type Jogada = { seat: number; carta: string };
 type Partida = {
-  id: string; codigo: string; modo: 2 | 4; status: "aguardando" | "jogando" | "fim";
+  id: string; codigo: string; modo: 2 | 4 | 6; variante: "gaucho" | "paulista"; alvo: number; status: "aguardando" | "jogando" | "fim";
   placar_a: number; placar_b: number; vencedor: "A" | "B" | null; vira: string | null; valor: number;
   turno: number; vazas: string[]; mesa: Jogada[]; ultima_vaza: Jogada[];
   pendente_valor: number | null; pendente_time: "A" | "B" | null; ultimo_aumento: "A" | "B" | null;
@@ -14,8 +14,12 @@ type Assento = { seat: number; user_id: string; nome: string };
 
 const NAIPE: Record<string, string> = { C: "♣", H: "♥", S: "♠", D: "♦" };
 const ORDEM = "4567QJKA23";
-const PEDIDO: Record<number, string> = { 3: "TRUCO", 6: "SEIS", 9: "NOVE", 12: "DOZE" };
-const proximo = (v: number) => (v === 1 ? 3 : v === 3 ? 6 : v === 6 ? 9 : 12);
+const PEDIDO_P: Record<number, string> = { 3: "TRUCO", 6: "SEIS", 9: "NOVE", 12: "DOZE" };
+const PEDIDO_G: Record<number, string> = { 2: "TRUCO", 3: "RETRUCO", 4: "VALE QUATRO" };
+const proximoDe = (g: boolean, v: number) => (g ? (v === 1 ? 2 : v === 2 ? 3 : 4) : v === 1 ? 3 : v === 3 ? 6 : v === 6 ? 9 : 12);
+const MAXIMO = (g: boolean) => (g ? 4 : 12);
+/** manilhas fixas do truco gaúcho */
+const MANILHA_G = ["AS", "AC", "7S", "7D"];
 
 function Carta({ c, onClick, pequena, manilha }: { c: string; onClick?: () => void; pequena?: boolean; manilha?: boolean }) {
   const vermelha = c.endsWith("H") || c.endsWith("D");
@@ -88,19 +92,23 @@ export default function MesaTruco({ id }: { id: string }) {
           <h2 className="text-2xl">Lugares ({as.length}/{p.modo})</h2>
           {Array.from({ length: p.modo }, (_, s) => (
             <p key={s} className="flex flex-wrap items-center gap-2">
-              <span className="tag">{p.modo === 4 ? `Dupla ${s % 2 === 0 ? "A" : "B"}` : `Jogador ${s + 1}`}</span>
+              <span className="tag">{p.modo === 2 ? `Jogador ${s + 1}` : `${p.modo === 4 ? "Dupla" : "Time"} ${s % 2 === 0 ? "A" : "B"}`}</span>
               <span className={as.find((x) => x.seat === s) ? "font-semibold" : "text-mut"}>{as.find((x) => x.seat === s)?.nome ?? "esperando…"}</span>
             </p>
           ))}
-          {p.modo === 4 && <p className="text-sm text-mut">Quem entra primeiro joga com o criador: o 1º e o 3º formam a Dupla A, o 2º e o 4º a Dupla B.</p>}
+          {p.modo > 2 && <p className="text-sm text-mut">Quem entra primeiro joga com o criador: os lugares 1, 3{p.modo === 6 ? " e 5" : ""} formam o time A e os lugares 2, 4{p.modo === 6 ? " e 6" : ""} o time B. Jogo até {p.alvo} pontos.</p>}
         </div>
       </div>
     );
   }
 
+  const g = p.variante === "gaucho";
+  const PEDIDO = g ? PEDIDO_G : PEDIDO_P;
+  const proximo = (v: number) => proximoDe(g, v);
   const manilha = p.vira ? ORDEM[(ORDEM.indexOf(p.vira[0]) + 1) % 10] : "";
+  const ehManilha = (c: string) => (g ? MANILHA_G.includes(c) : c[0] === manilha);
   const minhaVez = p.status === "jogando" && p.turno === meuSeat && p.pendente_valor == null;
-  const podePedir = minhaVez && !p.sem_aumento && p.valor < 12 && p.ultimo_aumento !== meuTime;
+  const podePedir = minhaVez && !p.sem_aumento && p.valor < MAXIMO(p.variante === "gaucho") && p.ultimo_aumento !== meuTime;
   const respondo = p.status === "jogando" && p.pendente_valor != null && meuSeat >= 0 && p.pendente_time !== meuTime;
   const aguardo = p.status === "jogando" && p.pendente_valor != null && p.pendente_time === meuTime;
 
@@ -126,8 +134,9 @@ export default function MesaTruco({ id }: { id: string }) {
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="tag">Vale {p.valor}</span>
             {p.sem_aumento && <span className="tag">{p.valor === 3 ? "Mão de onze: sem truco" : "Mão de ferro: sem truco"}</span>}
-            <span className="tag">Manilha: {manilha}</span>
-            <span className="flex items-center gap-1">Vira: {p.vira && <Carta c={p.vira} pequena />}</span>
+            {g
+              ? <span className="tag">Truco gaúcho · até {p.alvo}</span>
+              : <><span className="tag">Manilha: {manilha}</span><span className="flex items-center gap-1">Vira: {p.vira && <Carta c={p.vira} pequena />}</span></>}
             <span className="ml-auto flex gap-1" aria-label="Resultado das rodadas">
               {p.vazas.map((v, i) => <span key={i} className={`tag ${v === meuTime ? "bg-ok text-white" : ""}`}>{v === "E" ? "Empate" : v === meuTime ? "Ganhamos" : "Perdemos"}</span>)}
             </span>
@@ -137,7 +146,7 @@ export default function MesaTruco({ id }: { id: string }) {
             {p.mesa.length === 0 && <p className="text-sm opacity-80">{p.ultima_vaza.length ? "Rodada nova: ninguém jogou ainda" : "Mesa vazia"}</p>}
             <div className="flex flex-wrap justify-center gap-3">
               {p.mesa.map((j) => (
-                <div key={j.seat} className="grid justify-items-center gap-1"><Carta c={j.carta} manilha={j.carta[0] === manilha} /><span className="max-w-24 truncate text-xs">{nome(j.seat)}</span></div>
+                <div key={j.seat} className="grid justify-items-center gap-1"><Carta c={j.carta} manilha={ehManilha(j.carta)} /><span className="max-w-24 truncate text-xs">{nome(j.seat)}</span></div>
               ))}
             </div>
           </div>
@@ -158,7 +167,7 @@ export default function MesaTruco({ id }: { id: string }) {
             <div className="flex flex-wrap justify-center gap-2">
               <button className="btn btn-p" disabled={ocupado} onClick={() => agir(() => sb.rpc("truco_responder", { p_id: p.id, p_acao: "aceitar" }))}>Aceitar ({p.pendente_valor})</button>
               <button className="btn btn-r" disabled={ocupado} onClick={() => agir(() => sb.rpc("truco_responder", { p_id: p.id, p_acao: "correr" }))}>Correr</button>
-              {p.pendente_valor! < 12 && <button className="btn btn-y" disabled={ocupado} onClick={() => agir(() => sb.rpc("truco_responder", { p_id: p.id, p_acao: "aumentar" }))}>{PEDIDO[proximo(p.pendente_valor!)]}!</button>}
+              {p.pendente_valor! < MAXIMO(g) && <button className="btn btn-y" disabled={ocupado} onClick={() => agir(() => sb.rpc("truco_responder", { p_id: p.id, p_acao: "aumentar" }))}>{PEDIDO[proximo(p.pendente_valor!)]}!</button>}
             </div>
           )}
           {podePedir && (
@@ -169,10 +178,16 @@ export default function MesaTruco({ id }: { id: string }) {
 
           {meuSeat >= 0 && (
             <div className="flex flex-wrap justify-center gap-3 pt-2" aria-label="Sua mão">
-              {mao.map((c) => <Carta key={c} c={c} manilha={c[0] === manilha} onClick={minhaVez && !ocupado ? () => agir(() => sb.rpc("truco_jogar", { p_id: p.id, p_carta: c })) : undefined} />)}
+              {mao.map((c) => <Carta key={c} c={c} manilha={ehManilha(c)} onClick={minhaVez && !ocupado ? () => agir(() => sb.rpc("truco_jogar", { p_id: p.id, p_carta: c })) : undefined} />)}
             </div>
           )}
         </>
+      )}
+      {g && p.status === "jogando" && (
+        <details className="text-center text-xs text-mut">
+          <summary className="cursor-pointer">Ordem das cartas</summary>
+          <p className="mt-1">Ás de espadas, ás de paus, 7 de espadas, 7 de ouros, 3, 2, ás de copas e de ouros, rei, dama, valete, 7 de copas e de paus, 6, 5, 4.</p>
+        </details>
       )}
       {erro && <p className="text-center font-semibold text-co" role="alert">{erro}</p>}
     </div>
