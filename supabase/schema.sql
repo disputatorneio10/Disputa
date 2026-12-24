@@ -564,3 +564,8 @@ create policy comp_apagar on storage.objects for delete to authenticated
 -- Bocha em modo fácil: limite de pontos e formação. Rode UMA vez. Não apaga dados.
 alter table public.torneios add column if not exists limite_pontos int check (limite_pontos is null or limite_pontos between 1 and 99);
 alter table public.torneios add column if not exists formacao text check (formacao is null or formacao in ('individual','dupla','trio','clube'));
+
+-- ============ REGULAMENTO ============
+-- Regulamento automático e tolerância de W.O. Rode UMA vez. Não apaga dados.
+alter table public.torneios add column if not exists wo_minutos int check (wo_minutos is null or wo_minutos between 0 and 120);
+alter table public.torneios add column if not exists regulamento text check (regulamento is null or length(regulamento) <= 8000);

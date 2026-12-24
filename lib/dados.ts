@@ -21,6 +21,8 @@ export interface TorneioDB {
   criterios: string[] | null;
   grupo_id: string | null;
   limite_pontos: number | null;
+  wo_minutos: number | null;
+  regulamento: string | null;
   formacao: "individual" | "dupla" | "trio" | "clube" | null;
   modo_sorteio: "aleatorio" | "roleta";
   pontos: number[];
@@ -37,14 +39,14 @@ export interface EquipeDB extends Equipe {
   torneio_id: string;
   ordem: number;
 }
-export interface JogadorDB {
+interface JogadorDB {
   id: string;
   equipe_id: string;
   nome: string;
   numero: number | null;
   funcao: string | null;
 }
-export interface Patrocinador {
+interface Patrocinador {
   id: string;
   nome: string;
   url: string | null;

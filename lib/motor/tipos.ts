@@ -1,7 +1,6 @@
 export type Formato = "sorteio" | "gp" | "suico" | "mata" | "liga" | "grupos";
-export type ModoSorteio = "aleatorio" | "roleta";
-export type Lado = "a" | "b";
-export type Venc = Lado | "e" | null;
+type Lado = "a" | "b";
+type Venc = Lado | "e" | null;
 /** G = ganhadores, P = perdedores, F = final, 3 = disputa de 3º lugar */
 export type Chave = "" | "G" | "P" | "F" | "3";
 

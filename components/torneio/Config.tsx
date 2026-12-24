@@ -17,7 +17,7 @@ export default function Config({ ctx }: { ctx: Ctx }) {
   const t = dados.torneio;
   const sorteado = dados.jogos.length > 0;
   const router = useRouter();
-  const [f, setF] = useState({ nome: t.nome, esporte: t.esporte, esporte_outro: t.esporte_outro ?? "", ini: t.ini ?? "", fim: t.fim ?? "", local: t.local ?? "", obs: t.obs ?? "", formato: t.formato, vidas: t.vidas, grupos: t.grupos, classif: t.classif, volta: t.volta, terceiro: t.terceiro, reinscricao: t.reinscricao, reinscricao_ate: t.reinscricao_ate || 2, partidas: t.partidas ?? [], regra_confronto: t.regra_confronto ?? "pontos", criterios: (t.criterios ?? []) as Criterio[], limite_pontos: t.limite_pontos ?? 0, formacao: t.formacao ?? "", modo_sorteio: t.modo_sorteio, pontos: [t.pontos[0] ?? 3, t.pontos[1] ?? 1, t.pontos[2] ?? 0] });
+  const [f, setF] = useState({ nome: t.nome, esporte: t.esporte, esporte_outro: t.esporte_outro ?? "", ini: t.ini ?? "", fim: t.fim ?? "", local: t.local ?? "", obs: t.obs ?? "", formato: t.formato, vidas: t.vidas, grupos: t.grupos, classif: t.classif, volta: t.volta, terceiro: t.terceiro, reinscricao: t.reinscricao, reinscricao_ate: t.reinscricao_ate || 2, partidas: t.partidas ?? [], regra_confronto: t.regra_confronto ?? "pontos", criterios: (t.criterios ?? []) as Criterio[], limite_pontos: t.limite_pontos ?? 0, wo_minutos: t.wo_minutos ?? -1, formacao: t.formacao ?? "", modo_sorteio: t.modo_sorteio, pontos: [t.pontos[0] ?? 3, t.pontos[1] ?? 1, t.pontos[2] ?? 0] });
   const [erro, setErro] = useState("");
   const [membros, setMembros] = useState<Membro[]>([]);
   const [convites, setConvites] = useState<Conv[]>([]);
@@ -42,7 +42,7 @@ export default function Config({ ctx }: { ctx: Ctx }) {
     e.preventDefault();
     if (!f.nome.trim()) return setErro("Dê um nome ao torneio.");
     if (f.ini && f.fim && f.fim < f.ini) return setErro("A data final é antes do início.");
-    const patch: Record<string, unknown> = { nome: f.nome.trim(), esporte: f.esporte, esporte_outro: f.esporte_outro.trim() || null, ini: f.ini || null, fim: f.fim || null, local: f.local.trim() || null, obs: f.obs.trim() || null, modo_sorteio: f.modo_sorteio, reinscricao: f.reinscricao, reinscricao_ate: f.reinscricao_ate, partidas: f.partidas, regra_confronto: f.regra_confronto, limite_pontos: Number(f.limite_pontos) > 0 ? Math.min(99, Number(f.limite_pontos)) : null, formacao: f.formacao || null, criterios: f.criterios.length ? f.criterios : ["pts", "v", "saldo", "gp"], pontos: f.pontos.map((x) => Math.max(0, Number(x) || 0)) };
+    const patch: Record<string, unknown> = { nome: f.nome.trim(), esporte: f.esporte, esporte_outro: f.esporte_outro.trim() || null, ini: f.ini || null, fim: f.fim || null, local: f.local.trim() || null, obs: f.obs.trim() || null, modo_sorteio: f.modo_sorteio, reinscricao: f.reinscricao, reinscricao_ate: f.reinscricao_ate, partidas: f.partidas, regra_confronto: f.regra_confronto, wo_minutos: Number(f.wo_minutos) >= 0 ? Number(f.wo_minutos) : null, limite_pontos: Number(f.limite_pontos) > 0 ? Math.min(99, Number(f.limite_pontos)) : null, formacao: f.formacao || null, criterios: f.criterios.length ? f.criterios : ["pts", "v", "saldo", "gp"], pontos: f.pontos.map((x) => Math.max(0, Number(x) || 0)) };
     if (!sorteado) Object.assign(patch, { formato: f.formato, vidas: f.vidas, grupos: f.grupos, classif: f.classif, volta: f.volta, terceiro: f.terceiro });
     const r = await atualizarTorneio(sb, t.id, patch);
     if (r) return setErro(r);
@@ -132,6 +132,12 @@ export default function Config({ ctx }: { ctx: Ctx }) {
             </label>
           </div>
         )}
+        <label className="rotulo">Tolerância de atraso para W.O.
+          <select className="campo" value={String(f.wo_minutos)} onChange={(e) => set("wo_minutos", Number(e.target.value))}>
+            <option value="-1">Não definida</option><option value="0">Sem tolerância</option>{[5, 10, 15, 20, 30].map((m) => <option key={m} value={m}>{m} minutos</option>)}
+          </select>
+          <small>Aparece no regulamento. O W.O. é marcado no próprio jogo.</small>
+        </label>
         <ModeloConfronto partidas={f.partidas} regra={f.regra_confronto} onChange={(p, r) => setF((x) => ({ ...x, partidas: p, regra_confronto: r }))} />
         {(f.formato === "liga" || f.formato === "grupos") && <Criterios valor={f.criterios} onChange={(c) => set("criterios", c)} />}
         {["sorteio", "suico", "gp"].includes(f.formato) && (

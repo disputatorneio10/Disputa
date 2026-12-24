@@ -13,12 +13,12 @@ export const embaralhar = <T,>(a: T[]): T[] => {
   return r;
 };
 
-export const ordenar = (jogos: Jogo[]) => [...jogos].sort((x, y) => x.n - y.n);
+const ordenar = (jogos: Jogo[]) => [...jogos].sort((x, y) => x.n - y.n);
 export const vidasMax = (c: Config) =>
   c.formato === "sorteio" ? c.vidas || 2 : c.formato === "gp" || c.formato === "suico" ? 2 : 1;
-export const perdedor = (j: Jogo) => (j.venc === "a" ? j.b : j.venc === "b" ? j.a : null);
-export const vencedor = (j: Jogo) => (!j.b ? j.a : j.venc === "a" ? j.a : j.venc === "b" ? j.b : null);
-export const feito = (j: Jogo) => !j.b || !!j.venc;
+const perdedor = (j: Jogo) => (j.venc === "a" ? j.b : j.venc === "b" ? j.a : null);
+const vencedor = (j: Jogo) => (!j.b ? j.a : j.venc === "a" ? j.a : j.venc === "b" ? j.b : null);
+const feito = (j: Jogo) => !j.b || !!j.venc;
 export const ultimaRodada = (jogos: Jogo[]) => jogos.reduce((m, j) => Math.max(m, j.rodada), 0);
 const par = (x: string, y: string) => [x, y].sort().join("|");
 
@@ -48,7 +48,7 @@ export function reinscricao(c: Config, equipes: Equipe[], jogos: Jogo[]): { roda
   return ids.length ? { rodada, ids } : null;
 }
 
-export function stats(c: Config, equipes: Equipe[], jogos: Jogo[], fase?: "g" | "e") {
+function stats(c: Config, equipes: Equipe[], jogos: Jogo[], fase?: "g" | "e") {
   const pts = c.pontos;
   const o: Record<string, Linha> = {};
   equipes.forEach(
@@ -211,7 +211,7 @@ function parear(ids: string[], jogos: Jogo[], folgas: Record<string, Linha>): [s
  * Número ímpar de equipes: uma fica com o CHAPÉU (folga que vale vitória), nunca a mesma duas vezes
  * (só repete quando todas as que restam já tiveram).
  */
-export function suico(vivos: string[], jogos: Jogo[], vd: Record<string, number>): [string, string | null][] {
+function suico(vivos: string[], jogos: Jogo[], vd: Record<string, number>): [string, string | null][] {
   const ch: Record<string, number> = {};
   for (const j of jogos) if (j.fase === "e" && !j.b) ch[j.a] = (ch[j.a] || 0) + 1;
   let ids = [...vivos];
@@ -247,7 +247,7 @@ export function suico(vivos: string[], jogos: Jogo[], vd: Record<string, number>
   return best;
 }
 
-export function rodizio(ids: string[], volta: boolean): [string, string][][] {
+function rodizio(ids: string[], volta: boolean): [string, string][][] {
   let a: (string | null)[] = [...ids];
   if (a.length % 2) a.push(null);
   const n = a.length;
@@ -266,7 +266,7 @@ export function rodizio(ids: string[], volta: boolean): [string, string][][] {
 }
 
 /** chave de mata-mata: cabeças 1 e 2 em lados opostos; sobra de vaga vira "passa direto" */
-export function semear(ids: string[]): [string, string | null][] {
+function semear(ids: string[]): [string, string | null][] {
   let n = 1;
   while (n < ids.length) n *= 2;
   let s = [0];
